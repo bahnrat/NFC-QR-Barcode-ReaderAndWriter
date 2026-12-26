@@ -4,6 +4,10 @@ Android-App, die QR-Codes, Strichcodes und NFC in einem liest und schreibt. Auf 
 
 Keine Internet-Berechtigung, keine Werbung, kein Verlauf. Alles bleibt auf dem Gerät.
 
+## ⬇ [App herunterladen (APK, Version 1.4)](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/releases/download/v1.4/NFC-QR-Barcode.apk)
+
+Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/releases) · [So wird sie installiert](#installieren)
+
 *English: Offline Android app that reads and writes QR codes, barcodes and NFC tags and displays railway tickets. The user interface is in German.*
 
 <img src="bilder/erstellen.png" width="230" alt="Code erstellen"> <img src="bilder/nfc.png" width="230" alt="NFC-Chip gelesen"> <img src="bilder/chipkarte.png" width="230" alt="Nachgebildete Chipkarte gelesen">
@@ -27,8 +31,8 @@ Keine Internet-Berechtigung, keine Werbung, kein Verlauf. Alles bleibt auf dem G
 
 Benötigt Android 8 oder neuer.
 
-1. Die APK herunterladen, sobald unter **Releases** eine angeboten wird, oder selbst bauen (siehe unten).
-2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben.
+1. Die APK oben auf dieser Seite herunterladen oder selbst bauen (siehe unten).
+2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Android oder Play Protect kann dabei warnen, weil die App nicht aus dem Play Store kommt.
 3. Für NFC den normalen Bereich des Handys nehmen. In gesicherten Bereichen wie Samsungs Secure Folder kann NFC gesperrt sein.
 
 ## Mittesten

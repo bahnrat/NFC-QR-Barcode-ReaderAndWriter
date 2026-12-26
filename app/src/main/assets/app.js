@@ -262,6 +262,11 @@ function setSym(id, kind, preset) {
   const keep = kind || K.value; K.replaceChildren(...ks.map(k => h('option', { value: k }, FORMS[k].n))); K.value = ks.includes(keep) ? keep : ks[0]; $('#kindw').hidden = ks.length < 2;
   buildOpts(cap); if (preset === KEEP && K.value === keep) make(); else setKind(preset === KEEP ? null : preset);
 }
+/* Farben: alle dunkel genug für weißen Grund */
+const COLS = [['#000000', 'Schwarz'], ['#0B3D91', 'Blau'], ['#00695C', 'Petrol'], ['#1B6B2F', 'Grün'], ['#5D4037', 'Braun'], ['#B3261E', 'Rot'], ['#8A1538', 'Weinrot'], ['#5B2A86', 'Violett']]; let col = COLS[0][0];
+function drawCols() { $$('#cols button').forEach(b => { const on = b.dataset.c === col && !ov('fg'); b.setAttribute('aria-checked', on); b.tabIndex = b.dataset.c === col ? 0 : -1; }); }
+COLS.forEach(([c, n], i) => { const pick = j => { col = COLS[j][0]; if (opt.fg) opt.fg.value = ''; make(); $$('#cols button')[j].focus(); }; $('#cols').append(h('button', { type: 'button', role: 'radio', 'data-c': c, 'aria-label': n, title: n, onclick: () => pick(i), onkeydown: e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + COLS.length) % COLS.length); } } }, h('i', { style: 'background:' + c }))); });
+const hex = (v, n) => { const m = String(v).trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i); if (!m) throw new Error(n + ': bitte als Hexwert eingeben, zum Beispiel #0B3D91.'); return '#' + (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]).toUpperCase(); };
 const KEEP = {}; // Eingaben stehen lassen
 function setAdv(on, first) {
   adv = !!on; $('#adv').checked = adv; $('#symw').hidden = !adv; $('#mkh').textContent = adv ? 'Code erstellen' : 'QR-Code erstellen'; $$('#mkact .adv').forEach(e => e.hidden = !adv);
@@ -291,18 +296,23 @@ function buildOpts(cap) {
   if (is2d(cur) || +cur.id === 20 || +cur.id === 60) C('esc', 'Steuerzeichen als \\-Folgen eingeben', 'Zum Beispiel \\G für GS, \\R für RS, \\E für EOT, \\x1B, \\u00E4.');
   if (cap & CAP.HRT) C('hrt', 'Klartext unter dem Code', '', true);
   if (!(cap & CAP.FIXED)) I('height', 'Höhe in Modulbreiten (leer = nach Norm)', 'number');
+  if (+cur.id !== 144) { const d = h('div', { class: 'two' }); d.append(I('fg', 'Eigene Farbe', 'text', '#0B3D91'), I('bg', 'Hintergrund', 'text', '#FFFFFF')); b.append(d); }
   C('quiet', 'Ruhezone nach Norm', 'Der helle Rand gehört zum Code. Ohne ihn lesen viele Scanner nicht.', true);
   S('rot', 'Drehung', [[0, 'Keine'], [90, '90°'], [180, '180°'], [270, '270°']]);
   px();
 }
 const ov = k => opt[k] ? (opt[k].type === 'checkbox' ? opt[k].checked : opt[k].value) : '';
 function make() {
-  stopPlay(); parts = []; jobs = null; pi = 0; const msg = $('#mkmsg'); msg.className = 'mkmsg';
+  stopPlay(); drawCols(); $('#cols').hidden = +cur.id === 144; parts = []; jobs = null; pi = 0; const msg = $('#mkmsg'); msg.className = 'mkmsg';
   try {
     const M = Core.M, k = $('#kind').value, d = form.get(), base = { id: +cur.id, mode: M.UNI, wsx: 0, wsy: 0, hrt: ov('hrt') !== false && !!ov('hrt') };
     ['o1', 'o2'].forEach(x => { if (ov(x) !== '') base[x] = +ov(x); });
     let o3 = ov('o3') !== '' ? +ov('o3') : 0; if (ov('mask') !== '') o3 += (+ov('mask') + 1) << 8; if (ov('full')) o3 += 200; if (ov('dm') !== '') o3 += +ov('dm'); if (o3) base.o3 = o3;
     base.out = (!opt.quiet || ov('quiet') ? 0x800 : 0x1000) | (ov('init') ? 0x10 : 0); if (ov('height')) base.height = +ov('height'); base.rot = +ov('rot');
+    if (+cur.id !== 144) { // Ultracode hat eigene Farben
+      base.fg = ov('fg') ? hex(ov('fg'), 'Eigene Farbe') : col; base.bg = ov('bg') ? hex(ov('bg'), 'Hintergrund') : '#FFFFFF';
+      const w = Core.colorCheck(base.fg, base.bg); if (w) throw new Error(w);
+    }
     if (prim && prim.value) base.primary = prim.value;
     if (ov('aim')) { const a = ov('aim').trim(); if (/^\d{1,2}$/.test(a)) base.aim = +a; else if (/^[A-Za-z]$/.test(a)) base.aim = a.charCodeAt(0) + 100; else throw new Error('Anwendungskennung: 00 bis 99 oder ein einzelner Buchstabe.'); }
     let segs = d.segs, eci = ov('eci') || (+cur.id === 58 ? 'raw' : 'auto'), raw = null;
@@ -329,7 +339,8 @@ function showPart() {
   if (cur.qr) inf.push(`Version ${(r.cols - 17) / 4}`);
   inf.push(is2d(cur) ? `${r.cols} × ${r.rows} Module` : `${r.cols} Module breit`); if (r.eci) inf.push('ECI ' + r.eci); if (r.warn && !/ECI/.test(r.warn)) inf.push(r.warn);
   const mi = $('#mkinfo'), show = a => { mi.textContent = adv ? a.join(' · ') : a.includes('lesbar') ? 'Der Code wurde geprüft und ist lesbar.' : ''; }; show(inf);
-  $('#mkmulti').hidden = parts.length < 2; $('#mkmulti').textContent = parts.length > 1 ? `Der Inhalt ist auf ${parts.length} Codes verteilt. Diese App setzt sie wieder zusammen, viele andere lesen nur einen davon.` : '';
+  const fg = (Array.isArray(jobs) ? jobs[0] : jobs.mb).fg || '', tip = [parts.length > 1 && `Der Inhalt ist auf ${parts.length} Codes verteilt. Diese App setzt sie wieder zusammen, viele andere lesen nur einen davon.`, parseInt(fg.slice(1, 3), 16) >= 128 && 'Für Handys ist diese Farbe gut lesbar. Handscanner mit rotem Licht sehen Rottöne aber oft nicht.'].filter(Boolean);
+  $('#mkmulti').hidden = !tip.length; $('#mkmulti').textContent = tip.join(' ');
   if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); show([...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar']); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = $('#b-gif').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
 }
 const step = n => { pi = (pi + n + parts.length) % parts.length; showPart(); };
@@ -344,7 +355,7 @@ $('#mkact').onclick = async e => {
     if (x === 'png') save(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'share') share(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { let p = 0; const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); save(nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data); }
-    if (x === 'gif') { const big = Math.max(...parts.map(p => Math.max(p.w, p.h))); save(nm + ' Animation.gif', 'image/gif', Core.gif(parts, Math.max(1, Math.min(Math.round(px / 2), Math.floor(1600 / big))), +ov('tempo') || 110)); }
+    if (x === 'gif') { const big = Math.max(...parts.map(p => Math.max(p.w, p.h))); save(nm + ' Animation.gif', 'image/gif', Core.gif(parts, Math.max(1, Math.min(Math.round(px / 2), Math.floor(1600 / big))), +ov('tempo') || 110, jobs.mb.fg, jobs.mb.bg)); }
     if (x === 'sheet') { const k = 3, w = Math.max(...parts.map(p => p.w)) * k, cols = Math.min(4, Math.ceil(Math.sqrt(parts.length))), rows = Math.ceil(parts.length / cols), g = 60, c = h('canvas'); c.width = cols * (w + g) + g; c.height = rows * (w + g + 40) + g; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = '#000'; q.font = '32px sans-serif'; q.textAlign = 'center'; parts.forEach((p, i) => { const X = g + (i % cols) * (w + g), Y = g + Math.floor(i / cols) * (w + g + 40); q.drawImage(raster(p, k), X, Y); q.fillText(`${i + 1} / ${parts.length}`, X + w / 2, Y + w + 36); }); save(nm + ' Blatt.png', 'image/png', await png(c)); }
   } catch (er) { toast(er.message); }
 };
@@ -451,7 +462,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.9.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.9.5. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

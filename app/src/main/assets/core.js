@@ -76,15 +76,22 @@ function splitQR(base, bytes, eci, count) {
   for (let n = Math.min(16, Math.max(2, Math.ceil(bytes.length / 1200))); n <= 16; n++) { try { return go(n); } catch (e) { err = e; if (e.code !== 5) throw e; } }
   throw err || Object.assign(new Error('Auch 16 QR-Codes reichen für diesen Inhalt nicht.'), { code: 5 });
 }
-/* ---------- Animiertes GIF aus Schwarzweiß-Bildern (Ergebnisse von encode) ----------
+/* Farben prüfen: Leser erwarten einen dunklen Code auf hellem Grund. Gibt eine Meldung zurück oder ''. */
+function colorCheck(fg, bg) {
+  const L = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].reduce((s, v, i) => { v /= 255; return s + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0); }, f = L(fg), b = L(bg);
+  if (f >= b) return 'Der Code muss dunkler sein als der Hintergrund, sonst lesen ihn viele Apps nicht.';
+  return (b + .05) / (f + .05) < 4.5 ? 'Diese Farben sind sich zu ähnlich, der Code wäre schlecht lesbar. Bitte dunkler oder den Hintergrund heller wählen.' : '';
+}
+/* ---------- Animiertes GIF aus zweifarbigen Bildern (Ergebnisse von encode) ----------
    k: Vergrößerung, delay: Hundertstelsekunden je Bild; läuft endlos. Ungleich große Codes werden mittig gesetzt. */
-function gif(parts, k, delay) {
+function gif(parts, k, delay, fg, bg) {
+  const rgb = (c, d) => { const n = parseInt((c || d).slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }, F = rgb(fg, '#000000'), B = rgb(bg, '#ffffff');
   const W = Math.max(...parts.map(p => p.w)) * k, H = Math.max(...parts.map(p => p.h)) * k, w16 = n => [n & 255, n >> 8];
-  const out = [new Uint8Array([...utf8('GIF89a'), ...w16(W), ...w16(H), 0x80, 0, 0, 255, 255, 255, 0, 0, 0, 0x21, 0xFF, 11, ...utf8('NETSCAPE2.0'), 3, 1, 0, 0, 0])];
+  const out = [new Uint8Array([...utf8('GIF89a'), ...w16(W), ...w16(H), 0x80, 0, 0, ...B, ...F, 0x21, 0xFF, 11, ...utf8('NETSCAPE2.0'), 3, 1, 0, 0, 0])];
   for (const p of parts) {
     const px = new Uint8Array(W * H), ox = Math.floor((W - p.w * k) / 2), oy = Math.floor((H - p.h * k) / 2);
     for (let y = 0; y < p.h; y++) {
-      const row = (oy + y * k) * W; for (let x = 0; x < p.w; x++) if (p.rgba[4 * (y * p.w + x)] < 128) px.fill(1, row + ox + x * k, row + ox + (x + 1) * k);
+      const row = (oy + y * k) * W; for (let x = 0; x < p.w; x++) if (p.rgba[4 * (y * p.w + x)] === F[0] && p.rgba[4 * (y * p.w + x) + 1] === F[1] && p.rgba[4 * (y * p.w + x) + 2] === F[2]) px.fill(1, row + ox + x * k, row + ox + (x + 1) * k);
       for (let j = 1; j < k; j++) px.copyWithin(row + j * W, row, row + W);
     }
     out.push(new Uint8Array([0x21, 0xF9, 4, 4, ...w16(delay), 0, 0, 0x2C, 0, 0, 0, 0, ...w16(W), ...w16(H), 0, 2]), lzw(px), new Uint8Array([0]));
@@ -286,6 +293,6 @@ function describe(r) {
 }
 function wsc(b) { const o = { ssid: '', pass: '' }; (function w(b) { for (let p = 0; p + 4 <= b.length;) { const id = b[p] << 8 | b[p + 1], n = b[p + 2] << 8 | b[p + 3], v = b.subarray(p + 4, p + 4 + n); if (id === 0x100E) w(v); if (id === 0x1045) o.ssid = decodeText(v); if (id === 0x1027) o.pass = decodeText(v); p += 4 + n; } })(b); return o; }
 
-root.Core = { utf8, latin1, decodeText, concat, b64enc, b64dec, hex, useZint, encode, splitQR, gif, Collector, parseVcf, slimVcf, makeVcard, classify, rec, buildNdef, parseNdef, describe, xor, cutParts: cut, M: { DATA, UNI, GS1, ESC, PAREN, NOCHK, XESC }, cap: id => Z._zw_cap(id), zver: () => Z._zw_ver() };
+root.Core = { utf8, latin1, decodeText, concat, b64enc, b64dec, hex, useZint, encode, splitQR, gif, colorCheck, Collector, parseVcf, slimVcf, makeVcard, classify, rec, buildNdef, parseNdef, describe, xor, cutParts: cut, M: { DATA, UNI, GS1, ESC, PAREN, NOCHK, XESC }, cap: id => Z._zw_cap(id), zver: () => Z._zw_ver() };
 if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof self !== 'undefined' ? self : globalThis);

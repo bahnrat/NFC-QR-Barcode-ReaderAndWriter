@@ -1,0 +1,1 @@
+package android.nfc.tech; import android.nfc.*; import java.io.*; public class IsoDep extends Base { IsoDep(Tag t){super(t);} public static IsoDep get(Tag t){return has(t,"IsoDep")?new IsoDep(t):null;} public byte[] transceive(byte[] b) throws IOException{ if(NfcAdapter.field!=t) throw new TagLostException(); return new byte[]{0x6A,(byte)0x82}; } }

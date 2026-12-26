@@ -1,0 +1,1 @@
+package android.nfc.tech; import android.nfc.*; import java.io.*; public class NfcB extends Base { NfcB(Tag t){super(t);} public static NfcB get(Tag t){return has(t,"NfcB")?new NfcB(t):null;}  }

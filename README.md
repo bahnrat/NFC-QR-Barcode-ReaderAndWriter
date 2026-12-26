@@ -81,6 +81,7 @@ Nur nach Änderungen an den Bibliotheken:
     node test/core.test.js      # Codes erzeugen und zurücklesen
     node test/vcard.test.js     # Kontakte
     sh test/ka.sh               # nachgebildete Chipkarte
+    sh test/nfc.sh              # Ablauf der NFC-Steuerung mit nachgebildetem Android
     mkdir -p build/sim && javac -encoding UTF-8 -d build/sim app/src/main/java/io/github/bahnrat/nfcqrbarcode/TagIo.java test/sim/Sim.java && java -cp build/sim Sim
     node test/ticket.test.mjs PFAD/ZU/node_modules/dosipas-ts
 

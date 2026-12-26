@@ -1,0 +1,1 @@
+package android.nfc.tech; import android.nfc.*; import java.io.*; public class NfcA extends Base { NfcA(Tag t){super(t);} public static NfcA get(Tag t){return has(t,"NfcA")?new NfcA(t):null;} public short getSak(){return (short)(has(t,"MifareClassic")?8:0);} public byte[] getAtqa(){return new byte[]{4,0};} }

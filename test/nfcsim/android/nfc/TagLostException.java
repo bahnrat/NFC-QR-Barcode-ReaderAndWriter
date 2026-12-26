@@ -1,0 +1,1 @@
+package android.nfc; public class TagLostException extends java.io.IOException {}

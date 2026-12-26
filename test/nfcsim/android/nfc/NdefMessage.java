@@ -1,0 +1,1 @@
+package android.nfc; public class NdefMessage { byte[] b; public NdefMessage(byte[] b){this.b=b;} public byte[] toByteArray(){return b;} }

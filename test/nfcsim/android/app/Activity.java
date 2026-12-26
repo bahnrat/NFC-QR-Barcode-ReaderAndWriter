@@ -1,0 +1,1 @@
+package android.app; import java.util.concurrent.*; public class Activity { ExecutorService ui=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r);t.setDaemon(true);return t;}); public void runOnUiThread(Runnable r){ui.execute(r);} }

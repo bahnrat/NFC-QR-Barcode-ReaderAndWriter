@@ -1,0 +1,1 @@
+package android.nfc.tech; import android.nfc.*; public class NdefFormatable extends Base { NdefFormatable(Tag t){super(t);} public static NdefFormatable get(Tag t){return t.formatable&&!t.isNdef&&(NfcAdapter.flags&128)==0?new NdefFormatable(t):null;} public void format(NdefMessage m){t.isNdef=true;t.ndef=m.toByteArray();t.formats++;} }

@@ -9,6 +9,8 @@ import android.nfc.tech.IsoDep;
 import android.nfc.tech.Ndef;
 import android.nfc.tech.NdefFormatable;
 import android.nfc.tech.NfcA;
+import android.nfc.tech.NfcB;
+import android.nfc.tech.NfcF;
 import android.nfc.tech.NfcV;
 import android.nfc.tech.TagTechnology;
 import android.os.Bundle;
@@ -24,13 +26,15 @@ class Nfc implements NfcAdapter.ReaderCallback {
     private static final int TECHS = NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V;
     private final Activity act; private final Out out; final NfcAdapter adapter;
     private volatile String mode = "off"; private volatile byte[] payload; private volatile boolean compat = false; private volatile byte[] compatId;
-    private boolean resumed = false; private long lastProg = 0;
+    private volatile boolean resumed = false; private long lastProg = 0;
+    private volatile int watchGen = 0;                                    // beendet eine laufende Beobachtung
+    private volatile byte[] settledId; private volatile long settledAt;   // zuletzt fertig behandelter Chip
 
     Nfc(Activity a, Out o) { act = a; out = o; adapter = NfcAdapter.getDefaultAdapter(a); }
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
     /** Nur im UI-Thread. */
-    void set(String m, byte[] p) { mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
-    void resume(boolean r) { resumed = r; apply(); }
+    void set(String m, byte[] p) { watchGen++; settledId = null; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
+    void resume(boolean r) { watchGen++; settledId = null; resumed = r; apply(); }
     private void apply() {
         if (adapter == null) return;
         try {
@@ -40,6 +44,31 @@ class Nfc implements NfcAdapter.ReaderCallback {
         } catch (RuntimeException e) { /* NFC gerade nicht verfügbar */ }
     }
     private void goCompat(final boolean c) { act.runOnUiThread(new Runnable() { public void run() { if (compat != c) { compat = c; if (adapter != null && resumed) adapter.disableReaderMode(act); apply(); } } }); }
+
+    /** Gleicher Chip? Zufallsnummern (4 Byte, beginnend mit 08) gelten als gleich. */
+    private static boolean same(byte[] a, byte[] b) { return a != null && b != null && (Arrays.equals(a, b) || (a.length == 4 && b.length == 4 && a[0] == 8 && b[0] == 8)); }
+    private void settled(byte[] id) { settledAt = System.currentTimeMillis(); settledId = id; }
+
+    /**
+     * Nach dem Umweg über Android erst dann zurückschalten, wenn der Chip weg ist.
+     * Das Umschalten startet den Leser neu; ein noch aufliegender Chip würde sonst endlos neu erkannt.
+     */
+    private void watch(final Tag tag, final TagTechnology used) {
+        final int gen = ++watchGen;
+        new Thread(new Runnable() { public void run() {
+            TagTechnology t = used;
+            try {
+                if (t == null) { t = any(tag); if (t != null) t.connect(); }
+                do Thread.sleep(300); while (gen == watchGen && t != null && t.isConnected());
+            } catch (Exception e) { /* Chip ist weg */ }
+            if (t != null) try { t.close(); } catch (Exception e) { /* egal */ }
+            if (gen == watchGen && !"lock".equals(mode)) goCompat(false);
+        } }, "nfc-warten").start();
+    }
+    private static TagTechnology any(Tag t) { TagTechnology x = NfcA.get(t); if (x == null) x = NfcB.get(t); if (x == null) x = NfcF.get(t); if (x == null) x = NfcV.get(t); return x; }
+
+    /** Einrichten könnte Firmen- und Zutrittskarten beschädigen, deshalb nur nach ausdrücklicher Zustimmung (Modus "format"). */
+    private static class NeedFormat extends TagIo.TagException { NeedFormat() { super("Diese Karte ist nicht für NDEF eingerichtet."); } }
 
     private static String hex(byte[] b, String sep) { StringBuilder s = new StringBuilder(); for (byte x : b) { if (s.length() > 0) s.append(sep); s.append(String.format("%02X", x & 0xFF)); } return s.toString(); }
     private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
@@ -54,12 +83,14 @@ class Nfc implements NfcAdapter.ReaderCallback {
     }
 
     @Override public void onTagDiscovered(Tag tag) {
-        final String m = mode; final byte[] data = payload; if ("off".equals(m)) return;
+        final String raw = mode; final byte[] data = payload; if ("off".equals(raw)) return;
+        final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
+        if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); return; } // liegt noch auf, ist schon erledigt
         List<String> techs = Arrays.asList(tag.getTechList()); JSONObject r = ev("tag");
         StringBuilder tl = new StringBuilder(); for (String s : techs) { if (tl.length() > 0) tl.append(", "); tl.append(s.substring(s.lastIndexOf('.') + 1)); }
         put(r, "uid", hex(tag.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", m);
         // Der Umweg über Android gilt nur für den Chip, der ihn ausgelöst hat (Zufallsnummern beginnen mit 08)
-        byte[] id = tag.getId(); boolean viaAndroid = compat && (compatId == null || Arrays.equals(id, compatId) || (id.length == 4 && compatId.length == 4 && id[0] == 8 && compatId[0] == 8));
+        boolean viaAndroid = compat && (compatId == null || same(id, compatId));
         TagTechnology tech = null;
         try {
             put(r, "begin", true); out.send(copy(r, "begin"));
@@ -79,13 +110,13 @@ class Nfc implements NfcAdapter.ReaderCallback {
                     if (k != null) {
                         JSONObject o = new JSONObject(); org.json.JSONArray l = new org.json.JSONArray(); for (byte[] x : k.tickets) l.put(b64(x));
                         put(o, "dir", b64(k.dir)); put(o, "app", b64(k.app)); put(o, "log", b64(k.log)); put(o, "tickets", l);
-                        put(r, "ka", o); put(r, "type", "eTicket-Chipkarte (VDV-KA)"); put(r, "formatted", false); if (compat) goCompat(false); out.send(r); return;
+                        put(r, "ka", o); put(r, "type", "eTicket-Chipkarte (VDV-KA)"); put(r, "formatted", false); settled(id); out.send(r); return;
                     }
                 }
                 if (io == null) { if (tech != null) tech.close(); compatId = id; goCompat(true); out.send(copy(r, "again")); return; }
-                if (compat) goCompat(false);
                 put(r, "type", io.detail); put(r, "raw", true);
                 if ("write".equals(m)) {
+                    if (!io.formatted && !mayFormat) throw new NeedFormat();
                     int before = io.formatted ? 1 : 0; io.write(data);
                     byte[] back = io.read(); // Gegenlesen
                     if (!Arrays.equals(back, data)) throw new TagIo.TagException("Beim Gegenlesen stimmt der Inhalt nicht. Bitte noch einmal schreiben.");
@@ -112,21 +143,25 @@ class Nfc implements NfcAdapter.ReaderCallback {
                     put(r, "formatted", false); put(r, "type", classic ? "MIFARE Classic" : "ohne NDEF");
                     if ("write".equals(m)) {
                         if (f == null) throw new TagIo.TagException("Dieser Chip kann keine NDEF-Daten aufnehmen (z. B. Ausweis, Bankkarte oder fremd verschlüsselt).");
+                        if (!mayFormat) throw new NeedFormat();
                         f.connect(); tech = f; f.format(new NdefMessage(data)); put(r, "written", data.length); put(r, "formattedNow", true); put(r, "unverified", true);
                     } else if ("lock".equals(m)) throw new TagIo.TagException("Dieser Chip lässt sich so nicht sperren.");
                     else { put(r, "ndef", ""); put(r, "canFormat", f != null); }
                 }
-                if (!"lock".equals(m)) goCompat(false);
             }
-            out.send(r);
+            settled(id); out.send(r);
         } catch (Exception e) {
             put(r, "err", e instanceof TagIo.TagException ? e.getMessage() : e instanceof TagLostException || e instanceof IOException || e instanceof SecurityException
                 ? "Verbindung zum Chip verloren. Handy ruhig aufgelegt lassen und erneut anlegen." : "Unerwarteter Fehler: " + e);
-            if (compat && !"lock".equals(m)) goCompat(false);
+            if (e instanceof NeedFormat) put(r, "needFormat", true);
+            if (e instanceof TagIo.TagException) settled(id); // wird durch bloßes Wiederholen nicht besser
             out.send(r);
-        } finally { if (tech != null) try { tech.close(); } catch (Exception e) { /* egal */ } }
+        } finally {
+            if (viaAndroid && !"lock".equals(m)) watch(tag, tech);
+            else if (tech != null) try { tech.close(); } catch (Exception e) { /* egal */ }
+        }
     }
-    private static JSONObject copy(JSONObject o, String ev) { try { JSONObject c = new JSONObject(o.toString()); c.put("ev", ev); return c; } catch (org.json.JSONException e) { return o; } }
+    private static JSONObject copy(JSONObject o, String ev) { try { JSONObject c = new JSONObject(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); c.put(k, o.get(k)); } c.put("ev", ev); return c; } catch (org.json.JSONException e) { return o; } }
     private static String kind(String t) {
         if (Ndef.MIFARE_CLASSIC.equals(t)) return "MIFARE Classic"; if (Ndef.NFC_FORUM_TYPE_1.equals(t)) return "Typ 1 (Topaz)"; if (Ndef.NFC_FORUM_TYPE_2.equals(t)) return "Typ 2";
         if (Ndef.NFC_FORUM_TYPE_3.equals(t)) return "Typ 3 (FeliCa)"; if (Ndef.NFC_FORUM_TYPE_4.equals(t)) return "Typ 4"; return t;

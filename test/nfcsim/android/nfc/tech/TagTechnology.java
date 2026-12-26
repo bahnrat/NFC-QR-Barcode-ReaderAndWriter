@@ -1,0 +1,1 @@
+package android.nfc.tech; public interface TagTechnology { void connect() throws java.io.IOException; void close() throws java.io.IOException; boolean isConnected(); }

@@ -1,0 +1,1 @@
+package android.nfc; public class Tag { public byte[] id; public String[] techs; public byte[] ndef; public boolean formatable,isNdef; public int formats=0; public byte[] getId(){return id;} public String[] getTechList(){return techs;} }

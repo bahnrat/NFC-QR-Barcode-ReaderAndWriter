@@ -34,7 +34,7 @@ Benötigt Android 8 oder neuer.
 
 1. Die APK oben auf dieser Seite herunterladen oder selbst bauen (siehe unten).
 2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Android oder Play Protect kann dabei warnen, weil die App nicht aus dem Play Store kommt.
-3. Für NFC den normalen Bereich des Handys nehmen. In gesicherten Bereichen wie Samsungs Secure Folder kann NFC gesperrt sein.
+3. Die App läuft auch in Samsungs Secure Folder, dort ebenfalls mit NFC (auf einem Samsung-Handy getestet).
 
 ## Mittesten
 

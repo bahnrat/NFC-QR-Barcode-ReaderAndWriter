@@ -169,6 +169,16 @@ function makeVcard(o) {
   if (o.cell) L.push('TEL;TYPE=CELL:' + o.cell); if (o.work) L.push('TEL;TYPE=WORK,VOICE:' + o.work);
   if (o.mail) L.push('EMAIL:' + o.mail); if (o.url) L.push('URL:' + o.url);
   if (o.street || o.zip || o.city || o.country) L.push(`ADR;TYPE=WORK:;;${ve(o.street)};${ve(o.city)};;${ve(o.zip)};${ve(o.country)}`);
+  /* Mehrere Einträge mit Art oder eigenem Namen. Eigene Namen stehen doppelt drin: als TYPE für Android, als X-ABLabel für Apple und Google. */
+  let n = 0; const add = (name, x, val) => {
+    if (!x.own) { L.push(name + (x.t ? ';TYPE=' + x.t : '') + ':' + val); return; }
+    const own = x.own.replace(/["\r\n]/g, '').trim(), g = 'item' + (++n); L.push(`${g}.${name};TYPE=${/^[\w-]+$/.test(own) ? own : `"${own}"`}:${val}`, `${g}.X-ABLabel:${ve(own)}`);
+  };
+  for (const x of o.tels || []) if (x.v) add('TEL', x, x.v.trim());
+  for (const x of o.mails || []) if (x.v) add('EMAIL', x, x.v.trim());
+  for (const x of o.adrs || []) if (x.street || x.zip || x.city || x.country) add('ADR', x, `;;${ve(x.street)};${ve(x.city)};;${ve(x.zip)};${ve(x.country)}`);
+  for (const x of o.urls || []) if (x.v) add('URL', x, x.v.trim());
+  if (/^\d{4}-\d\d-\d\d$/.test(o.bday || '')) L.push('BDAY:' + o.bday);
   if (o.note) L.push('NOTE:' + ve(o.note)); L.push('END:VCARD');
   return L.join('\r\n') + '\r\n';
 }

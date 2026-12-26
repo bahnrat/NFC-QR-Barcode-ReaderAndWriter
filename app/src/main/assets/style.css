@@ -48,3 +48,4 @@ h3{font-size:15px;margin:10px 0 4px}
 .grid{font:12px/1.35 ui-monospace,monospace;overflow-x:auto;margin:6px 0;white-space:pre}.grid.wrap{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow-y:auto}
 button.lnk{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--sig);text-decoration-thickness:2px;text-underline-offset:3px;padding:3px 0;overflow-wrap:anywhere}button.lnk:focus-visible{outline:3px solid var(--sig)}
 td{white-space:pre-line}
+.grp{border:1px solid var(--line);border-radius:10px;padding:8px 12px 0;margin:0 0 12px;min-width:0}.grp legend{font-weight:600;padding:0 6px}.grph{display:flex;gap:10px;align-items:flex-end}.grph .f{flex:1}.grph button{margin-bottom:12px}

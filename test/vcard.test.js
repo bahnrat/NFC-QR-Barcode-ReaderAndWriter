@@ -7,4 +7,8 @@ t('X-CUSTOM', ['ADR;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,B=C3=BCro):
 t('freier TYPE', ['ADR;TYPE=Werkstatt:;;Weg 1;;;;', 'ADR;TYPE="Lager, Nord":;;Weg 2;;;;', 'ADR;TYPE=x-Verein:;;Weg 4;;;;'], ['ADR|Werkstatt|Weg 1', 'ADR|Lager, Nord|Weg 2', 'ADR|Verein|Weg 4']);
 t('4.0', ['ADR;TYPE=work;LABEL="Weg 1: Hof\\n89073 Ulm":;;Weg 1;Ulm;;;', 'ADR;LABEL=Lager:;;Weg 2;;;;', 'TEL;VALUE=uri;TYPE="voice,cell":tel:+49-1'], ['ADR|dienstlich|Weg 1, Ulm', 'ADR|Lager|Weg 2', 'TEL|mobil|+49-1']);
 t('2.1', ['ADR;WORK;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;;Stra=C3=9Fe 1;=', 'Ulm;;;', 'TEL;CELL:1'], ['ADR|dienstlich|Straße 1, Ulm', 'TEL|mobil|1']);
+// Erstellen und wieder einlesen
+{ const v = C.makeVcard({ first: 'Jörg', last: 'Muster', org: 'A; B', bday: '1970-05-17', note: 'Zeile 1\nZeile 2', tels: [{ t: 'CELL', v: '+49 1' }, { t: 'WORK,FAX', v: '2' }, { own: 'Büro Süd', v: '3' }], mails: [{ t: 'HOME', v: 'a@b.de' }, { t: 'WORK', v: 'c@d.de' }], adrs: [{ t: 'HOME', street: 'Weg 1, Hof', zip: '1', city: 'Ulm' }, { own: 'Ferienhaus', street: 'Weg 2', city: 'Ulm' }, { t: 'WORK' }], urls: [{ t: '', v: 'https://a.de/x;y,z' }, { t: 'WORK', v: 'b.de' }] });
+  const c = C.parseVcf(v)[0], g = c.f.filter(x => !/^(N|FN)$/.test(x.name)).map(x => `${x.name}|${x.label}|${x.value}`), w = ['ORG||A; B', 'TEL|mobil|+49 1', 'TEL|dienstlich, Fax|2', 'TEL|Büro Süd|3', 'EMAIL|privat|a@b.de', 'EMAIL|dienstlich|c@d.de', 'ADR|privat|Weg 1, Hof, Ulm, 1', 'ADR|Ferienhaus|Weg 2, Ulm', 'URL||https://a.de/x;y,z', 'URL|dienstlich|b.de', 'BDAY||1970-05-17', 'NOTE||Zeile 1\nZeile 2'];
+  if (JSON.stringify(g) !== JSON.stringify(w)) { bad++; console.log('FEHLER Erstellen', g, v); } }
 console.log(bad ? 'FEHLER ' + bad : 'ALLE OK'); process.exitCode = bad ? 1 : 0;

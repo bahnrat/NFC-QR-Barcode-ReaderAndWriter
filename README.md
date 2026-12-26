@@ -18,6 +18,7 @@ Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.
 
 - **Scannen:** QR, Micro QR, rMQR, Data Matrix, Aztec, PDF417, MaxiCode und die üblichen Strichcodes, per Kamera oder aus einem Bild. Mehrteilige QR-Codes setzt sie wieder zusammen.
 - **Erstellen:** 100 Codearten mit Zint. Bei QR alle Versionen, Fehlerkorrekturstufen und Masken, Kanji, ECI, GS1, FNC1 und Aufteilen auf bis zu 16 Codes. Export als PNG, SVG und EPS.
+- **Kontakte:** Eigene Kontakte direkt in der App anlegen, mit beliebig vielen Nummern, E-Mail-Adressen, Anschriften und Webadressen samt Bezeichnung. Als QR-Code, auf NFC oder als VCF-Datei. Vorhandene VCF-Dateien gehen ebenso.
 - **NFC:** Lesen, Schreiben mit Gegenlesen, Kopieren und Sperren. Große Inhalte wie Kontakte mit Foto liest sie blockweise direkt vom Chip (Typ 2, 4 und 5).
 - **Fahrkarten:** Barcodes nach UIC 918.3 und 918.9, auch dynamische, sowie eTicket-Chipkarten nach VDV-KA.
 
@@ -78,6 +79,7 @@ Nur nach Änderungen an den Bibliotheken:
 ## Prüfen
 
     node test/core.test.js      # Codes erzeugen und zurücklesen
+    node test/vcard.test.js     # Kontakte
     sh test/ka.sh               # nachgebildete Chipkarte
     mkdir -p build/sim && javac -encoding UTF-8 -d build/sim app/src/main/java/io/github/bahnrat/nfcqrbarcode/TagIo.java test/sim/Sim.java && java -cp build/sim Sim
     node test/ticket.test.mjs PFAD/ZU/node_modules/dosipas-ts

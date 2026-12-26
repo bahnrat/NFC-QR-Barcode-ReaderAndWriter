@@ -160,7 +160,7 @@ const wesc = s => s.replace(/([\\;,:"])/g, '\\$1'), day = d => d.replace(/[-:]/g
 const FORMS = {
   text: { n: 'Text', f: [['t', 'Text', 'area']], g: v => v.t },
   url: { n: 'Internetadresse', f: [['u', 'Adresse', 'url', 'https://']], g: v => v.u && !/^[a-z][a-z0-9+.-]*:/i.test(v.u) ? 'https://' + v.u : v.u },
-  contact: { n: 'Kontakt eingeben', f: [['first', 'Vorname', 2], ['last', 'Nachname', 2], ['org', 'Firma'], ['role', 'Funktion'], ['cell', 'Mobil', 'tel'], ['work', 'Telefon', 'tel'], ['mail', 'E-Mail', 'email'], ['url', 'Web', 'url'], ['street', 'Straße'], ['zip', 'PLZ', 2], ['city', 'Ort', 2], ['country', 'Land'], ['note', 'Notiz']], g: v => v.first || v.last || v.org ? Core.makeVcard(v) : '' },
+  contact: { n: 'Kontakt erstellen' },
   vcf: { n: 'Kontaktdatei (VCF)', file: '.vcf,text/x-vcard,text/vcard' },
   wifi: { n: 'WLAN-Zugang', f: [['s', 'Netzname'], ['p', 'Kennwort'], ['a', 'Verschlüsselung', [['WPA', 'WPA/WPA2/WPA3'], ['SAE', 'Nur WPA3'], ['WEP', 'WEP'], ['nopass', 'Offen']]], ['h', 'Netz ist versteckt', 'check']], g: v => v.s ? `WIFI:T:${v.a};S:${wesc(v.s)};${v.a === 'nopass' ? '' : `P:${wesc(v.p)};`}${v.h ? 'H:true;' : ''};` : '' },
   mail: { n: 'E-Mail', f: [['a', 'An', 'email'], ['s', 'Betreff'], ['b', 'Text', 'area']], g: v => { const q = [v.s && 'subject=' + encodeURIComponent(v.s), v.b && 'body=' + encodeURIComponent(v.b)].filter(Boolean).join('&'); return v.a ? 'mailto:' + v.a + (q ? '?' + q : '') : ''; } },
@@ -174,6 +174,35 @@ const FORMS = {
   segs: { n: 'Mehrere Zeichensätze (ECI-Abschnitte)' }
 };
 const iban = i => /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(i) && [...(i.slice(4) + i.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55)].reduce((r, d) => (r * 10 + +d) % 97, 0) === 1;
+/* Kontakt von Hand anlegen: beliebig viele Nummern, Mails, Anschriften und Webadressen, je mit Art oder eigenem Namen.
+   Eingaben bleiben bis zum Schließen der App im Speicher, damit sie beim Wechsel zwischen Code und NFC nicht verloren gehen. */
+let vcState = null;
+const OWN = ['own', 'Eigener Name …'], KA = {
+  tels: { n: 'Telefon', add: 'Telefonnummer', t: [['CELL', 'mobil'], ['HOME', 'privat'], ['WORK', 'dienstlich'], ['WORK,FAX', 'Fax dienstlich'], ['HOME,FAX', 'Fax privat'], OWN], f: [['v', 'Nummer', 'tel']] },
+  mails: { n: 'E-Mail', add: 'E-Mail-Adresse', t: [['HOME', 'privat'], ['WORK', 'dienstlich'], OWN], f: [['v', 'Adresse', 'email']] },
+  adrs: { n: 'Anschrift', add: 'Anschrift', t: [['HOME', 'privat'], ['WORK', 'dienstlich'], OWN], f: [['street', 'Straße und Hausnummer'], ['zip', 'PLZ', 'text', 1], ['city', 'Ort', 'text', 1], ['country', 'Land']] },
+  urls: { n: 'Web', add: 'Webadresse', t: [['', 'ohne Angabe'], ['HOME', 'privat'], ['WORK', 'dienstlich']], f: [['v', 'Adresse', 'url']] } // eigene Namen sieht die Norm bei URL nicht vor
+};
+function contactForm(box, onchange) {
+  const st = vcState || { top: {}, tels: [{ t: 'CELL' }], mails: [{ t: 'HOME' }], adrs: [], urls: [] }; vcState = st;
+  const size = h('p', { class: 'meta', 'aria-live': 'polite' });
+  const text = () => { const o = { ...st.top }, any = Object.values(st.top).some(Boolean); let some = any; for (const k in KA) { o[k] = st[k].map(x => ({ ...x, t: x.t === 'own' ? '' : x.t, own: x.t === 'own' ? x.own : '' })); some = some || st[k].some(x => KA[k].f.some(f => x[f[0]])); } return some ? Core.makeVcard({ ...o, org: o.org || '' }) : ''; };
+  const ch = () => { const t = text(); size.textContent = t ? `Kontakt: ${kb(U(t).length)}` : ''; onchange(); };
+  const inp = (o, k, l, type = 'text') => { const area = type === 'area', i = area ? h('textarea') : h('input', { type, autocomplete: 'off', autocapitalize: type === 'url' || type === 'email' ? 'none' : null }); i.value = o[k] || ''; i.addEventListener('input', () => { o[k] = i.value; ch(); }); return h('label', { class: 'f' }, l, i); };
+  const draw = focus => {
+    const T = st.top, k = [h('div', { class: 'two' }, inp(T, 'first', 'Vorname'), inp(T, 'last', 'Nachname'), inp(T, 'title', 'Titel'), inp(T, 'bday', 'Geburtstag', 'date')), inp(T, 'org', 'Firma'), inp(T, 'role', 'Funktion')];
+    for (const g in KA) { const G = KA[g];
+      st[g].forEach((x, i) => {
+        const own = inp(x, 'own', 'Eigener Name'), ty = sel(G.t, x.t); own.hidden = x.t !== 'own'; ty.onchange = () => { x.t = ty.value; own.hidden = x.t !== 'own'; ch(); if (!own.hidden) own.querySelector('input').focus(); };
+        const nr = st[g].length > 1 ? ' ' + (i + 1) : '', two = h('div', { class: 'two' }), one = []; for (const f of G.f) { const e = inp(x, f[0], f[1], f[2]); if (f[3]) two.append(e); else one.push(e); }
+        const card = h('fieldset', { class: 'grp', 'data-g': g }, h('legend', {}, G.n + nr), h('div', { class: 'grph' }, h('label', { class: 'f' }, 'Art', ty), h('button', { 'aria-label': `${G.n}${nr} entfernen`, onclick: () => { st[g].splice(i, 1); draw(); ch(); } }, 'Entfernen')), own, one[0], two.children.length ? two : null, one.slice(1)); k.push(card); });
+    }
+    k.push(h('div', { class: 'row' }, Object.keys(KA).map(g => h('button', { onclick: () => { const used = st[g].map(x => x.t), free = KA[g].t.find(t => t[0] && !used.includes(t[0])); st[g].push({ t: free ? free[0] : KA[g].t[0][0] }); draw(g); ch(); } }, '+ ' + KA[g].add))));
+    k.push(inp(T, 'note', 'Notiz', 'area'), size, h('div', { class: 'row' }, h('button', { onclick: () => { const t = text(); if (!t) return toast('Noch nichts eingetragen'); save(([st.top.first, st.top.last].filter(Boolean).join(' ') || st.top.org || 'Kontakt').replace(/[^\p{L}\p{N} ._-]/gu, '') + '.vcf', 'text/x-vcard', U(t)); } }, 'Als VCF speichern'), h('button', { onclick: e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Wirklich alles leeren?'; return; } Object.assign(st, { top: {}, tels: [{ t: 'CELL' }], mails: [{ t: 'HOME' }], adrs: [], urls: [] }); draw(); ch(); } }, 'Leeren')));
+    box.replaceChildren(...k); if (focus) { const c = [...box.querySelectorAll(`[data-g=${focus}]`)].pop(); c.scrollIntoView({ block: 'center' }); }
+  };
+  draw(); ch(); return { get: () => ({ text: text() }) };
+}
 /* Baut die Maske; get() liefert {text} oder {bytes} */
 function buildForm(box, kind, onchange, preset) {
   const F = FORMS[kind], v = {}; box.replaceChildren();
@@ -188,6 +217,7 @@ function buildForm(box, kind, onchange, preset) {
     box.append(h('div', { class: 'row' }, h('button', { onclick: async () => { const f = await pickFile(F.file); if (f) { raw = f; slim = false; draw(); onchange(); } } }, kind === 'vcf' ? 'VCF-Datei auswählen' : 'Datei auswählen')), info); draw();
     return { get: () => { const b = cur(); return { bytes: b || new Uint8Array(0), name: raw && raw.name, mime: raw && raw.type }; } };
   }
+  if (kind === 'contact') return contactForm(box, onchange);
   if (kind === 'segs') {
     const list = h('div'), rows = []; const add = (e = 3, t = '') => { const s = sel(ECIS.slice(2), e), i = h('input', { type: 'text', 'aria-label': 'Text des Abschnitts' }); i.value = t; const r = { s, i }; rows.push(r); s.onchange = i.oninput = onchange; list.append(h('div', { style: 'margin-bottom:12px' }, s, i)); };
     list.className = 'f'; add(3, ''); add(7, ''); box.append(list, h('button', { onclick: () => add(26) }, 'Abschnitt hinzufügen'));
@@ -361,10 +391,10 @@ function tagCards(e) {
     e.recs.length ? h('div', { class: 'row' }, h('button', { onclick: () => { recs = e.recs.map(r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; }); nres = null; nfcMode('write'); } }, 'Inhalt auf anderen Chip kopieren')) : ''));
   return c;
 }
-const NK = ['vcf', 'contact', 'url', 'text', 'wifi', 'tel', 'mail', 'sms', 'geo', 'event', 'file', 'app'];
+const NK = ['contact', 'vcf', 'url', 'text', 'wifi', 'tel', 'mail', 'sms', 'geo', 'event', 'file', 'app'];
 FORMS.app = { n: 'Android-App starten', f: [['p', 'Paketname', 'text', 'de.beispiel.app']], g: v => v.p };
 function addRec() {
-  const s = sel(NK.map(k => [k, FORMS[k].n])), box = h('div'), er = h('p', { class: 'err' }); let f = buildForm(box, 'vcf', () => {}); s.onchange = () => { er.textContent = ''; f = buildForm(box, s.value, () => {}); };
+  const s = sel(NK.map(k => [k, FORMS[k].n])), box = h('div'), er = h('p', { class: 'err' }); let f = buildForm(box, NK[0], () => {}); s.onchange = () => { er.textContent = ''; f = buildForm(box, s.value, () => {}); };
   ask(h('h2', {}, 'Eintrag hinzufügen'), h('label', { class: 'f' }, 'Art', s), box, er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => {
     const k = s.value, d = f.get(); if (d.bytes ? !d.bytes.length : !d.text) { er.textContent = 'Bitte zuerst etwas eintragen oder auswählen.'; return; } if (k === 'wifi' && d.vals.a === 'WEP') { er.textContent = 'WEP lässt sich nicht auf NFC-Chips ablegen.'; return; } recs.push(mkRec(k, d)); closeDlg(); nfcMode('write'); } }, 'Hinzufügen')));
 }
@@ -391,7 +421,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.5. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.6. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

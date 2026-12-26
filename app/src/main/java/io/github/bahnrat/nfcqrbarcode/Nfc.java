@@ -45,6 +45,15 @@ class Nfc implements NfcAdapter.ReaderCallback {
         if (!cycled && adapter != null) { cycled = true; log("Leser neu gestartet"); try { adapter.disableReaderMode(act); } catch (RuntimeException e) { /* egal */ } } else log("Leser nochmals eingeschaltet");
         apply();
     }
+    /** Kontakt beim Lesen oder Schreiben abgerissen: Leser neu starten, eine noch aufliegende Karte wird dann sofort neu gefunden. */
+    private int tries = 0; private long triedAt = 0;
+    private boolean retry(String m) {
+        long now = System.currentTimeMillis(); if (now - triedAt > 6000) tries = 0;
+        if (tries >= 4 || !("read".equals(m) || "write".equals(m))) { tries = 0; return false; }
+        tries++; triedAt = now; log("neuer Versuch " + tries);
+        act.runOnUiThread(new Runnable() { public void run() { if (!resumed || adapter == null) return; try { adapter.disableReaderMode(act); } catch (RuntimeException e) { /* egal */ } apply(); } });
+        return true;
+    }
     private boolean cycled = false; private long handedAt = 0;
     /** Zweite Sicherung: Android hat die Karte selbst gefunden und uns übergeben, weil der Leser noch nicht an war. */
     void handed(final Tag t, byte[] ndef) {
@@ -80,7 +89,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
 
     /** Gleicher Chip? Zufallsnummern (4 Byte, beginnend mit 08) gelten als gleich. */
     private static boolean same(byte[] a, byte[] b) { return a != null && b != null && (Arrays.equals(a, b) || (a.length == 4 && b.length == 4 && a[0] == 8 && b[0] == 8)); }
-    private void settled(byte[] id) { settledAt = System.currentTimeMillis(); settledId = id; }
+    private void settled(byte[] id) { tries = 0; settledAt = System.currentTimeMillis(); settledId = id; }
 
     /**
      * Nach dem Umweg über Android erst dann zurückschalten, wenn der Chip weg ist.
@@ -223,6 +232,8 @@ class Nfc implements NfcAdapter.ReaderCallback {
             log("Fehler: " + e + (e.getStackTrace().length > 0 ? " in " + where(e) : ""));
             put(r, "err", e instanceof TagIo.TagException ? e.getMessage() : e instanceof TagLostException || e instanceof IOException || e instanceof SecurityException
                 ? "Verbindung zum Chip verloren. Handy ruhig aufgelegt lassen und erneut anlegen." : "Unerwarteter Fehler: " + e);
+            boolean lost = !(e instanceof TagIo.TagException) && (e instanceof IOException || e instanceof SecurityException);
+            if (lost && !viaAndroid && !mayFormat && retry(m)) { out.send(copy(r, "retry")); return; }
             if (e instanceof NeedFormat) put(r, "needFormat", true);
             if (e instanceof TagIo.TagException) settled(id); // wird durch bloßes Wiederholen nicht besser
             out.send(r);

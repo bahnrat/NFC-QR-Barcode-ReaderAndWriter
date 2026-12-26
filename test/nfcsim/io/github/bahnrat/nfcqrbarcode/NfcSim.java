@@ -64,6 +64,8 @@ public class NfcSim {
             chk("von Android übergeben, " + (i == 0 ? "mit" : "ohne") + " Inhalt", count("tag") == 1 && last("err") == null && (in == null || b64(in).equals(last("ndef"))));
         }
         mode("read"); put(k1, 1500); chk("Classic 1K mit 700 Byte", count("tag") == 1 && NfcAdapter.discoveries == 1 && b64(m1).equals(last("ndef")) && Integer.valueOf(716).equals(last("cap")));
+        k1.drops = 2; mode("read"); put(k1, 1500); chk("Kontakt reißt zweimal ab", count("tag") == 1 && count("retry") == 2 && b64(m1).equals(last("ndef")));
+        k1.drops = 99; mode("read"); put(k1, 1500); A.lift(); chk("Kontakt reißt immer ab: Fehler statt Endlosschleife", count("retry") == 4 && count("tag") == 1 && last("err") != null); k1.drops = 0;
         mode("read"); put(k4, 1500); chk("Classic 4K mit 3300 Byte", count("tag") == 1 && b64(m4).equals(last("ndef")));
         mode("read"); put(tag(8, false, false, "IsoDep", "NfcA"), 2500); chk("Bankkarte", count("tag") == 1 && NfcAdapter.discoveries == 1);
         mode("read"); put(tag(0x55, true, false, "NfcF", "Ndef"), 3000); chk("FeliCa über Android", count("tag") == 1 && NfcAdapter.discoveries == 2 && last("ndef") != null);

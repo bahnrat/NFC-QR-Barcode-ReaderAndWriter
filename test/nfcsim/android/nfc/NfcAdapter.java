@@ -6,5 +6,5 @@ public class NfcAdapter { public interface ReaderCallback { void onTagDiscovered
  public static NfcAdapter getDefaultAdapter(Object o){return it;} public boolean isEnabled(){return true;}
  /* Neu gesucht wird nur, wenn der Leser aus war oder sich die Technikliste ändert. Ist er bei aufliegender Karte aus, zeigt Android die App-Auswahl. */
  public synchronized void enableReaderMode(Activity a,ReaderCallback c,int f,Bundle b){boolean neu=cb==null||(flags&15)!=(f&15);cb=c;flags=f;if(neu)poll();} public synchronized void disableReaderMode(Activity a){if(cb!=null&&field!=null)chooser++;cb=null;gen++;}
- synchronized void poll(){ final int g=++gen; final Tag t=field; if(t==null||cb==null)return; final ReaderCallback c=cb; Thread x=new Thread(()->{try{Thread.sleep(60);}catch(Exception e){} if(g==gen&&field==t){discoveries++;c.onTagDiscovered(t);}});x.setDaemon(true);x.start(); }
- public void place(Tag t){field=t;poll();} public void lift(){field=null;} }
+ synchronized void poll(){ final int g=++gen; final Tag t=field; if(t==null||cb==null)return; final ReaderCallback c=cb; Thread x=new Thread(()->{try{Thread.sleep(60);}catch(Exception e){} if(g==gen&&field==t){discoveries++;t.halt=false;c.onTagDiscovered(t); /* Anwesenheitsprüfung */ try{Thread.sleep(1700);}catch(Exception e){} if(g==gen&&field==t&&t.halt)poll();}});x.setDaemon(true);x.start(); }
+ public void place(Tag t){if(cb==null)chooser++;field=t;poll();} public void lift(){field=null;} }

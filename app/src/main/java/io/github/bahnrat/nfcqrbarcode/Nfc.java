@@ -26,20 +26,25 @@ class Nfc implements NfcAdapter.ReaderCallback {
     interface Out { void send(JSONObject o); }
     private static final int TECHS = NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V;
     private final Activity act; private final Out out; final NfcAdapter adapter;
-    private volatile String mode = "off"; private volatile byte[] payload; private volatile boolean compat = false; private volatile byte[] compatId;
+    private volatile String mode = "idle"; private volatile byte[] payload; private volatile boolean compat = false; private volatile byte[] compatId;
     private volatile boolean resumed = false; private long lastProg = 0;
     private volatile int watchGen = 0;                                    // beendet eine laufende Beobachtung
+    private byte[] refusedId; private long refusedAt; private int refusedN; // Karte ohne lesbares NDEF, die nach der Absage neu gefunden wird
     private volatile byte[] settledId; private volatile long settledAt;   // zuletzt fertig behandelter Chip
 
     Nfc(Activity a, Out o) { act = a; out = o; adapter = NfcAdapter.getDefaultAdapter(a); }
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
     /** Nur im UI-Thread. */
-    void set(String m, byte[] p) { watchGen++; settledId = null; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
-    void resume(boolean r) { watchGen++; settledId = null; resumed = r; apply(); }
+    void set(String m, byte[] p) {
+        settledId = null; refusedId = null;
+        if ("read".equals(m) && "read".equals(mode)) return; // Leser läuft schon, nicht stören
+        watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
+    void resume(boolean r) { watchGen++; settledId = null; refusedId = null; resumed = r; apply(); }
     private void apply() {
         if (adapter == null) return;
         try {
-            if (!resumed || "off".equals(mode)) { adapter.disableReaderMode(act); return; }
+            // Solange die App vorn ist, bleibt der Leser auf jeder Seite an. Sonst übernimmt Android die Karte und öffnet z. B. die Kontakte.
+            if (!resumed) { adapter.disableReaderMode(act); return; }
             Bundle b = new Bundle(); b.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 3000);
             // Zum Umschalten nie ausschalten: In der Lücke würde Android selbst zugreifen und die App-Auswahl zeigen.
             // NFC-V fehlt im Android-Weg absichtlich: Erst durch die geänderte Technikliste sucht der Leser neu und findet den aufliegenden Chip.
@@ -86,9 +91,12 @@ class Nfc implements NfcAdapter.ReaderCallback {
     }
 
     @Override public void onTagDiscovered(Tag tag) {
-        final String raw = mode; final byte[] data = payload; if ("off".equals(raw) || "idle".equals(raw)) return; // idle: Leser bleibt an, damit Android nicht dazwischenfunkt
+        final String raw = mode; final byte[] data = payload; if ("idle".equals(raw)) return;
         final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
         if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); return; } // liegt noch auf, ist schon erledigt
+        // Eine Karte, die unsere Schlüssel ablehnt, schweigt danach und wird vom Leser neu gefunden. Einmal still nachprüfen, dann in Ruhe lassen.
+        boolean quiet = false;
+        if (same(id, refusedId) && System.currentTimeMillis() - refusedAt < 5000 && "read".equals(m)) { if (refusedN > 1) { refusedAt = System.currentTimeMillis(); return; } quiet = true; } else refusedId = null;
         List<String> techs = Arrays.asList(tag.getTechList()); JSONObject r = ev("tag");
         StringBuilder tl = new StringBuilder(); for (String s : techs) { if (tl.length() > 0) tl.append(", "); tl.append(s.substring(s.lastIndexOf('.') + 1)); }
         put(r, "uid", hex(tag.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", m);
@@ -96,7 +104,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
         boolean viaAndroid = compat && (compatId == null || same(id, compatId));
         TagTechnology tech = null;
         try {
-            put(r, "begin", true); out.send(copy(r, "begin"));
+            put(r, "begin", true); if (!quiet) out.send(copy(r, "begin"));
             boolean classic = techs.contains("android.nfc.tech.MifareClassic");
             TagIo io = null;
             if (!viaAndroid) {
@@ -121,7 +129,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
                     if (mc != null) {
                         mc.connect(); tech = mc; put(r, "type", "MIFARE Classic");
                         Classic k = Classic.read(new Classic.Card() {
-                            public boolean auth(int s, byte[] key) throws IOException { if (mc.authenticateSectorWithKeyA(s, key)) return true; if (!mc.isConnected()) throw new TagLostException(); return false; }
+                            public boolean auth(int s, byte[] key) throws IOException { return mc.authenticateSectorWithKeyA(s, key); }
                             public byte[] block(int n) throws IOException { return mc.readBlock(n); }
                             public int sectors() { return mc.getSectorCount(); }
                         }, new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } });
@@ -169,6 +177,9 @@ class Nfc implements NfcAdapter.ReaderCallback {
                 }
             }
             settled(id); out.send(r);
+        } catch (Classic.Refused e) {
+            put(r, "formatted", false); put(r, "ndef", ""); refusedId = id; refusedAt = System.currentTimeMillis(); refusedN = quiet ? 2 : 1;
+            if (!quiet) out.send(r);
         } catch (Exception e) {
             put(r, "err", e instanceof TagIo.TagException ? e.getMessage() : e instanceof TagLostException || e instanceof IOException || e instanceof SecurityException
                 ? "Verbindung zum Chip verloren. Handy ruhig aufgelegt lassen und erneut anlegen." : "Unerwarteter Fehler: " + e);

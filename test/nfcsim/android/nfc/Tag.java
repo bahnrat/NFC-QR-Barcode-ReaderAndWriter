@@ -1,1 +1,1 @@
-package android.nfc; public class Tag { public byte[] id; public String[] techs; public byte[] ndef, mem; public boolean formatable,isNdef; public int formats=0; public byte[] getId(){return id;} public String[] getTechList(){return techs;} }
+package android.nfc; public class Tag { public byte[] id; public String[] techs; public byte[] ndef, mem; public volatile boolean halt, lost; public boolean formatable,isNdef; public int formats=0; public byte[] getId(){return id;} public String[] getTechList(){return techs;} }

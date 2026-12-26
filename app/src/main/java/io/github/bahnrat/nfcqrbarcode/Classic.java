@@ -17,23 +17,28 @@ final class Classic {
     static final byte[] MAD = TagIo.b(0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5), NDEF = TagIo.b(0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7);
     private static final int AID = 0x03E1; // "NDEF" im Verzeichnis der Karte
     byte[] ndef = new byte[0]; int capacity = 0;
+    /** Die Karte lässt sich mit den NDEF-Schlüsseln nicht öffnen. Danach schweigt sie, bis der Leser sie neu findet. */
+    static final class Refused extends IOException { Refused() { super("kein NDEF lesbar"); } }
+    private static boolean open(Card c, int s, byte[] k) throws Refused { try { if (c.auth(s, k)) return true; } catch (IOException e) { /* abgelehnte Karten antworten oft gar nicht mehr */ } throw new Refused(); }
+    private static byte[] dir(Card c, int from, int to) throws Refused { ByteArrayOutputStream o = new ByteArrayOutputStream(); try { for (int i = from; i <= to; i++) o.write(c.block(i), 0, 16); } catch (IOException e) { throw new Refused(); } return o.toByteArray(); }
 
     static int first(int sector) { return sector < 32 ? sector * 4 : 128 + (sector - 32) * 16; }
     static int count(int sector) { return sector < 32 ? 4 : 16; }
 
-    /** null, wenn die Karte nicht für NDEF eingerichtet ist. */
+    /** null, wenn das Verzeichnis der Karte kein NDEF nennt; Refused, wenn sie sich nicht öffnen lässt. */
     static Classic read(Card c, TagIo.Progress p) throws IOException {
-        if (!c.auth(0, MAD)) return null;
+        open(c, 0, MAD);
         boolean[] use = new boolean[c.sectors()]; int n = 0;
-        n += mark(use, TagIo.cat(c.block(1), c.block(2)), 1);
-        if (c.sectors() > 16 && c.auth(16, MAD)) n += mark(use, TagIo.cat(TagIo.cat(c.block(64), c.block(65)), c.block(66)), 17);
+        n += mark(use, dir(c, 1, 2), 1);
+        // Zweites Verzeichnis nur öffnen, wenn das erste NDEF kennt
+        if (n > 0 && c.sectors() > 16) { open(c, 16, MAD); n += mark(use, dir(c, 64, 66), 17); }
         if (n == 0) return null;
         ByteArrayOutputStream o = new ByteArrayOutputStream(); Classic r = new Classic(); int bytes = 0, need = -1, done = 0;
         for (int s = 1; s < use.length; s++) if (use[s]) bytes += (count(s) - 1) * 16;
         r.capacity = bytes - 4;
         for (int s = 1; s < use.length; s++) {
             if (!use[s]) continue;
-            if (!c.auth(s, NDEF)) { if (done == 0) return null; throw new TagIo.TagException("Sektor " + s + " lässt sich nicht lesen."); }
+            if (done == 0) open(c, s, NDEF); else if (!c.auth(s, NDEF)) throw new TagIo.TagException("Sektor " + s + " lässt sich nicht lesen.");
             for (int i = 0; i < count(s) - 1; i++) { o.write(c.block(first(s) + i), 0, 16); need = end(o.toByteArray()); if (need >= 0 && o.size() >= need) break; }
             done++; p.at(o.size(), need > 0 ? need : bytes);
             if (need >= 0 && o.size() >= need) break;

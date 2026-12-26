@@ -18,7 +18,7 @@ function go(p) {
   page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
   $('main').scrollTop = 0; stopPlay();
   if (p === 'scan') { if (!shown) startCam(); } else stopCam();
-  if (p === 'nfc') nfcMode(nmode); else if (N) N.nfc('off', '');
+  if (p === 'nfc') nfcMode(nmode); else if (N) N.nfc(p === 'make' ? 'idle' : 'read', ''); // auch auf anderen Seiten anlassen, sonst übernimmt Android die Karte
 }
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.p));
 window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (page !== 'scan') { go('scan'); return true; } return false; };
@@ -343,9 +343,13 @@ const wave = () => { const d = h('div'); d.innerHTML = '<svg viewBox="0 0 24 24"
 function nfcStatus() { const s = N ? N.nfcState() : 'none', o = $('#nfcoff'); o.hidden = s === 'on'; o.replaceChildren(s === 'off' ? 'NFC ist ausgeschaltet.' : 'Dieses Gerät meldet kein NFC. In einem gesicherten Bereich wie Samsungs Secure Folder kann NFC gesperrt sein.', s === 'off' ? h('div', { class: 'row' }, h('button', { onclick: () => N.nfcSettings() }, 'NFC-Einstellungen')) : ''); return s; }
 $$('.seg button').forEach(b => b.onclick = () => { nerr = ''; nres = null; done = null; armed = false; lockOk = false; needFmt = false; mayFormat = false; nfcMode(b.dataset.m); });
 function nfcMode(m) { nmode = m; clearTimeout(againT); ninfo = ''; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
-function arm() { if (!N) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc(mayFormat ? 'format' : 'write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('idle', ''); }
+let reading = false; // Leser arbeitet gerade, nicht neu einstellen
+function arm() { if (!N || reading) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc(mayFormat ? 'format' : 'write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('idle', ''); }
 const ndef = () => Core.buildNdef(recs.map(r => r.rec));
 window.onNfc = e => {
+  if (page !== 'nfc') { // Karte beim Scannen angelegt: gleich hier lesen
+    if (e.mode !== 'read' && e.ev !== 'prog' || page === 'make') return; if (dlg.open) closeDlg(); nres = null; done = null; armed = false; lockOk = false; needFmt = false; mayFormat = false; nmode = 'read'; reading = true; go('nfc'); reading = false;
+  }
   if (e.ev === 'prog') { prog = e; const p = $('#nprog'); if (p) { p.max = e.total; p.value = e.done; $('#nprogt').textContent = `${kb(e.done)} von ${kb(e.total)}`; } else drawNfc(); return; }
   clearTimeout(againT);
   if (e.ev === 'again') { // der Leser schaltet um; nur melden, wenn danach nichts kommt
@@ -428,7 +432,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.7.3. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.7.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

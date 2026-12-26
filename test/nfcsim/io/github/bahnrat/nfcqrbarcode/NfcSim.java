@@ -49,8 +49,13 @@ public class NfcSim {
         n = new Nfc(a, new Nfc.Out() { public void send(JSONObject o) { ev.add(o); } }); ui(new Runnable() { public void run() { n.resume(true); } });
         Tag badge = tag(0x11, false, true, "NfcA", "MifareClassic", "NdefFormatable"), k1 = tag(0x22, true, false, "NfcA", "MifareClassic", "Ndef"), k4 = tag(0x44, true, false, "NfcA", "MifareClassic", "Ndef");
         byte[] m1 = rnd(700), m4 = rnd(3300); k1.mem = card(16, m1); k4.mem = card(40, m4);
-        mode("read"); put(badge, 4000); chk("Firmenausweis 4 s aufgelegt", count("tag") == 1 && NfcAdapter.discoveries == 1 && Boolean.FALSE.equals(last("formatted")));
-        A.lift(); Thread.sleep(1800); put(badge, 800); chk("erneut angelegt, wieder gelesen", count("tag") == 2);
+        put(k1, 300); chk("vor dem ersten Lesen", count("tag") == 0); // App gerade gestartet
+        for (int i = 0; i < 2; i++) { // zwei Arten, wie Android eine abgelehnte Karte meldet
+            badge.lost = i == 1; String w = i == 1 ? " (meldet Verlust)" : "";
+            mode("read"); put(badge, 9000); chk("Firmenausweis 9 s aufgelegt" + w, count("tag") == 1 && NfcAdapter.discoveries == 3 && Boolean.FALSE.equals(last("formatted")) && last("err") == null);
+            A.lift(); Thread.sleep(5200); put(badge, 800); chk("erneut angelegt, wieder gelesen" + w, count("tag") == 2);
+        }
+        badge.lost = false;
         mode("read"); put(k1, 1500); chk("Classic 1K mit 700 Byte", count("tag") == 1 && NfcAdapter.discoveries == 1 && b64(m1).equals(last("ndef")) && Integer.valueOf(716).equals(last("cap")));
         mode("read"); put(k4, 1500); chk("Classic 4K mit 3300 Byte", count("tag") == 1 && b64(m4).equals(last("ndef")));
         mode("read"); put(tag(8, false, false, "IsoDep", "NfcA"), 2500); chk("Bankkarte", count("tag") == 1 && NfcAdapter.discoveries == 1);

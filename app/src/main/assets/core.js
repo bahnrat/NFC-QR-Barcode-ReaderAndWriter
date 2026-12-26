@@ -101,22 +101,54 @@ class Collector {
 function unfold(t) { return t.replace(/\r\n?/g, '\n').replace(/=\n/g, m => m).replace(/\n[ \t]/g, ''); }
 function qp(s, cs) { const o = []; for (let i = 0; i < s.length; i++) { if (s[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(s.substr(i + 1, 2))) { o.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; } else o.push(...utf8(s[i])); } try { return new TextDecoder(cs || 'utf-8').decode(new Uint8Array(o)); } catch (e) { return decodeText(new Uint8Array(o)); } }
 const unesc = s => s.replace(/\\([\\;,nN:])/g, (_, c) => /n/i.test(c) ? '\n' : c);
+/* Kopf einer Zeile zerlegen; Doppelpunkt und Semikolon zählen nur außerhalb von "..." und (...) */
+function vHead(l) {
+  const seg = []; let q = false, d = 0, from = 0;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i]; if (c === '"') q = !q; else if (!q && c === '(') d++; else if (!q && c === ')' && d) d--;
+    if (q || d) continue;
+    if (c === ';') { seg.push(l.slice(from, i)); from = i + 1; } else if (c === ':') { seg.push(l.slice(from, i)); return { seg, val: l.slice(i + 1) }; }
+  }
+  const p = l.indexOf(':'); return p < 0 ? null : { seg: l.slice(0, p).split(';'), val: l.slice(p + 1) }; // offenes Anführungszeichen
+}
+const VTYPE = { HOME: 'privat', WORK: 'dienstlich', CELL: 'mobil', MOBILE: 'mobil', FAX: 'Fax', HOMEFAX: 'Fax privat', WORKFAX: 'Fax dienstlich', OTHERFAX: 'Fax', MAIN: 'Zentrale', PAGER: 'Pager', CAR: 'Auto', VIDEO: 'Video', OTHER: 'sonstige', HOMEPAGE: 'Homepage', IPHONE: 'iPhone', TEXTPHONE: 'Schreibtelefon' };
+const VSKIP = /^(PREF|VOICE|INTERNET|TEXT|MSG|DOM|INTL|POSTAL|PARCEL|X400|BBS|MODEM|ISDN|PCS|QUOTED-PRINTABLE|BASE64|B|8BIT|7BIT|UTF-8|URI)$/i;
+/* Bezeichnung eines Eintrags: eigene Label haben Vorrang vor TYPE */
+function vLabel(x, own) {
+  const nice = t => { t = t.trim(); const m = t.match(/^_\$!<(.*)>!\$_$/); if (m) t = m[1]; return VTYPE[t.toUpperCase()] || t.replace(/^X-/i, ''); };
+  if (own) return nice(own);
+  return [...new Set(x.filter(t => t && !VSKIP.test(t)).map(nice))].join(', ');
+}
 function parseVcf(text) {
   const lines = unfold(text).split('\n'), cards = []; let c = null;
   for (let i = 0; i < lines.length; i++) {
-    let l = lines[i]; const p = l.indexOf(':'); if (p < 0) continue;
-    const head = l.slice(0, p).split(';'), name = head[0].replace(/^.*\./, '').toUpperCase(), par = head.slice(1).join(';').toUpperCase();
-    let v = l.slice(p + 1);
-    if (/QUOTED-PRINTABLE/.test(par)) { while (/=$/.test(v) && i + 1 < lines.length) v = v.slice(0, -1) + lines[++i]; v = qp(v, (par.match(/CHARSET=([\w-]+)/) || [])[1]); }
-    if (name === 'BEGIN') { if (/VCARD/i.test(v)) { c = { f: [], photo: 0 }; } continue; }
+    const H = vHead(lines[i]); if (!H) continue;
+    const dot = H.seg[0].match(/^(.*)\.([^.]*)$/), group = dot ? dot[1].trim().toUpperCase() : '', name = (dot ? dot[2] : H.seg[0]).trim().toUpperCase(), types = []; let v = H.val, own = '', enc = '', cs = '';
+    for (const p of H.seg.slice(1)) {
+      const cu = p.match(/^X-CUSTOM\((.*)\)$/i); // Samsung und andere Android-Kontakte
+      if (cu) { const k = cu[1].split(','), t = k.filter(y => !/^(CHARSET|ENCODING)=/i.test(y)).join(','); own = /QUOTED-PRINTABLE/i.test(cu[1]) ? qp(t, (cu[1].match(/CHARSET=([\w-]+)/i) || [])[1]) : t; continue; }
+      const e = p.indexOf('='), key = e < 0 ? 'TYPE' : p.slice(0, e).trim().toUpperCase(), val = (e < 0 ? p : p.slice(e + 1)).trim().replace(/^"(.*)"$/, '$1');
+      if (e < 0 && /^(QUOTED-PRINTABLE|BASE64)$/i.test(val)) enc = val.toUpperCase();
+      else if (key === 'TYPE') types.push(...val.split(',').map(y => y.trim().replace(/^"|"$/g, '')));
+      else if (key === 'ENCODING') enc = val.toUpperCase(); else if (key === 'CHARSET') cs = val;
+      else if (/^X-(AB)?LABEL$/.test(key)) own = unesc(val);
+      else if (key === 'LABEL' && (name !== 'ADR' || !/\d|\\n|\^n|,|\n/.test(val))) own = unesc(val); // bei ADR meist die ausgeschriebene Anschrift, dann kein Name
+    }
+    if (enc === 'QUOTED-PRINTABLE') { while (/=$/.test(v) && i + 1 < lines.length) v = v.slice(0, -1) + lines[++i]; v = qp(v, cs); }
+    if (name === 'BEGIN') { if (/VCARD/i.test(v)) c = { f: [], photo: 0, lab: {} }; continue; }
     if (!c) continue;
     if (name === 'END') { cards.push(c); c = null; continue; }
-    if (name === 'PHOTO' || name === 'LOGO') { c.photo += v.length; if (name === 'PHOTO') c.photoData = v; c.photoPar = par; continue; }
+    if (name === 'PHOTO' || name === 'LOGO') { c.photo += v.length; if (name === 'PHOTO') c.photoData = v; c.photoPar = H.seg.slice(1).join(';').toUpperCase(); continue; }
     if (name === 'VERSION') { c.version = v; continue; }
-    const parts = v.split(/(?<!\\);/).map(unesc);
-    c.f.push({ name, type: (par.match(/(?:TYPE=)?("?[\w,-]*(?:CELL|WORK|HOME|FAX|MAIN)[\w,-]*"?)/) || [])[1] || '', value: name === 'N' ? [parts[3], parts[1], parts[2], parts[0], parts[4]].filter(Boolean).join(' ') : parts.filter(Boolean).join(', ') });
+    if (/^X-(AB)?LABEL$/.test(name) && group) { c.lab[group] = unesc(v); continue; }
+    if (name === 'X-ABADR') continue;
+    const multi = /^(N|ADR|ORG)$/.test(name), parts = multi ? v.split(/(?<!\\);/).map(unesc) : [unesc(v)];
+    c.f.push({ name, group, types, own, value: name === 'N' ? [parts[3], parts[1], parts[2], parts[0], parts[4]].filter(Boolean).join(' ') : name === 'TEL' ? parts[0].replace(/^tel:/i, '') : parts.map(y => y.trim()).filter(Boolean).join(', ') });
   }
-  for (const k of cards) { const g = n => (k.f.find(x => x.name === n) || {}).value; k.name = g('FN') || g('N') || g('ORG') || '(ohne Namen)'; }
+  for (const k of cards) {
+    for (const x of k.f) { x.label = vLabel(x.types, x.own || (x.group && k.lab[x.group])); delete x.types; delete x.own; }
+    const g = n => (k.f.find(x => x.name === n) || {}).value; k.name = g('FN') || g('N') || g('ORG') || '(ohne Namen)'; delete k.lab;
+  }
   return cards;
 }
 /* Foto, Logo, Ton entfernen, damit es auf Chip oder Code passt */

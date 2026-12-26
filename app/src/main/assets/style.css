@@ -46,3 +46,5 @@ dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);paddi
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 h3{font-size:15px;margin:10px 0 4px}
 .grid{font:12px/1.35 ui-monospace,monospace;overflow-x:auto;margin:6px 0;white-space:pre}.grid.wrap{white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow-y:auto}
+button.lnk{all:unset;cursor:pointer;color:var(--ink);text-decoration:underline;text-decoration-color:var(--sig);text-decoration-thickness:2px;text-underline-offset:3px;padding:3px 0;overflow-wrap:anywhere}button.lnk:focus-visible{outline:3px solid var(--sig)}
+td{white-space:pre-line}

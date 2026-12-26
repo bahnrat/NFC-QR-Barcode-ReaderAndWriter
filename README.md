@@ -4,7 +4,7 @@ Android-App, die QR-Codes, Strichcodes und NFC in einem liest und schreibt. Auf 
 
 Keine Internet-Berechtigung, keine Werbung, kein Verlauf. Alles bleibt auf dem Gerät.
 
-## ⬇ [App herunterladen (APK, Version 1.4)](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/releases/download/v1.4/NFC-QR-Barcode.apk)
+## ⬇ [App herunterladen (APK)](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/releases/latest/download/NFC-QR-Barcode.apk)
 
 Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/releases) · [So wird sie installiert](#installieren)
 

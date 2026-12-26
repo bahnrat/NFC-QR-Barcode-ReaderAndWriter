@@ -1,0 +1,10 @@
+// Bezeichnungen in Kontakten: Apple/Google (X-ABLabel), Samsung (X-CUSTOM), TYPE, vCard 2.1 bis 4.0
+const C = require('../app/src/main/assets/core.js'); let bad = 0;
+const t = (n, body, want) => { const c = C.parseVcf('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Test\r\n' + body.join('\r\n') + '\r\nEND:VCARD\r\n')[0]; const got = c.f.filter(x => x.name !== 'FN').map(x => `${x.name}|${x.label}|${x.value}`); const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) { bad++; console.log('FEHLER', n, got); } };
+t('TYPE', ['ADR;TYPE=WORK:;;Weg 1;Ulm;;89073;D', 'ADR;TYPE=HOME,PREF:;;Weg 2;Ulm;;89073;', 'TEL;TYPE=CELL:+49 1', 'TEL;TYPE=WORK;TYPE=FAX:2', 'EMAIL;TYPE=INTERNET:a@b.de'], ['ADR|dienstlich|Weg 1, Ulm, 89073, D', 'ADR|privat|Weg 2, Ulm, 89073', 'TEL|mobil|+49 1', 'TEL|dienstlich, Fax|2', 'EMAIL||a@b.de']);
+t('X-ABLabel', ['item1.ADR:;;Weg 1;Ulm;;89073;', 'item1.X-ABLabel:Ferienhaus', 'item2.X-ABLabel:Büro Süd', 'item2.ADR;type=WORK:;;Weg 2;Ulm;;;', 'item3.URL:https://a.de/x;y=1', 'item3.X-ABLabel:_$!<HomePage>!$_'], ['ADR|Ferienhaus|Weg 1, Ulm, 89073', 'ADR|Büro Süd|Weg 2, Ulm', 'URL|Homepage|https://a.de/x;y=1']);
+t('X-CUSTOM', ['ADR;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,B=C3=BCro):;;Weg 1;Ulm;;;', 'TEL;X-CUSTOM(Notruf):112', 'ADR;X-Garten:;;Weg 3;;;;'], ['ADR|Büro|Weg 1, Ulm', 'TEL|Notruf|112', 'ADR|Garten|Weg 3']);
+t('freier TYPE', ['ADR;TYPE=Werkstatt:;;Weg 1;;;;', 'ADR;TYPE="Lager, Nord":;;Weg 2;;;;', 'ADR;TYPE=x-Verein:;;Weg 4;;;;'], ['ADR|Werkstatt|Weg 1', 'ADR|Lager, Nord|Weg 2', 'ADR|Verein|Weg 4']);
+t('4.0', ['ADR;TYPE=work;LABEL="Weg 1: Hof\\n89073 Ulm":;;Weg 1;Ulm;;;', 'ADR;LABEL=Lager:;;Weg 2;;;;', 'TEL;VALUE=uri;TYPE="voice,cell":tel:+49-1'], ['ADR|dienstlich|Weg 1, Ulm', 'ADR|Lager|Weg 2', 'TEL|mobil|+49-1']);
+t('2.1', ['ADR;WORK;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;;Stra=C3=9Fe 1;=', 'Ulm;;;', 'TEL;CELL:1'], ['ADR|dienstlich|Straße 1, Ulm', 'TEL|mobil|1']);
+console.log(bad ? 'FEHLER ' + bad : 'ALLE OK'); process.exitCode = bad ? 1 : 0;

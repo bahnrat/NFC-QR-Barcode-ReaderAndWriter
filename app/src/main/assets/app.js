@@ -111,12 +111,18 @@ const actions = (text, bytes, info, isText) => {
 const openUrl = u => { let host = u; try { host = new URL(u).host; } catch (e) { /* zeigen */ } ask(h('h2', {}, 'Adresse öffnen?'), h('p', {}, 'Ziel: ', h('strong', {}, host)), h('p', { class: 'txt mono' }, u), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); if (N) { if (!N.openUri(u)) toast('Kein Browser gefunden'); } } }, 'Öffnen'))); };
 function contentView(text, bytes, info, isText) {
   if (!isText) return h('p', { class: 'txt mono' }, Core.hex(bytes.subarray(0, 512)) + (bytes.length > 512 ? ' …' : ''));
-  if (info.kind === 'vcard' && info.cards.length) return h('div', {}, info.cards.length > 1 ? h('p', {}, h('strong', {}, info.cards.length + ' Kontakte')) : '', info.cards.slice(0, 50).map((c, i) => { const t = h('table', {}, c.f.filter(x => x.value && !/^(N|REV|PRODID|UID)$/.test(x.name)).slice(0, 40).map(x => h('tr', {}, h('td', {}, VF[x.name] || x.name), h('td', {}, x.value)))); if (c.photo) t.append(h('tr', {}, h('td', {}, 'Foto'), h('td', {}, 'enthalten, ' + kb(Math.round(c.photo * .75))))); return info.cards.length === 1 ? h('div', {}, h('h2', {}, c.name), t) : h('details', { open: i === 0 && info.cards.length < 4 }, h('summary', {}, c.name), t); }));
+  if (info.kind === 'vcard' && info.cards.length) return h('div', {}, info.cards.length > 1 ? h('p', {}, h('strong', {}, info.cards.length + ' Kontakte')) : '', info.cards.slice(0, 50).map((c, i) => { const t = h('table', {}, c.f.filter(x => x.value && !/^(N|REV|PRODID|UID)$/.test(x.name)).slice(0, 40).map(x => h('tr', {}, h('td', {}, (VF[x.name] || x.name) + (x.label ? ` (${x.label})` : '')), h('td', {}, vcLink(x))))); if (c.photo) t.append(h('tr', {}, h('td', {}, 'Foto'), h('td', {}, 'enthalten, ' + kb(Math.round(c.photo * .75))))); return info.cards.length === 1 ? h('div', {}, h('h2', {}, c.name), t) : h('details', { open: i === 0 && info.cards.length < 4 }, h('summary', {}, c.name), t); }));
   if (info.kind === 'wifi') return h('table', {}, [['Netzname', info.ssid], ['Kennwort', info.pass || '–'], ['Verschlüsselung', info.sec]].map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1]))));
   if (info.kind === 'giro') return h('table', {}, info.rows.map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1] || '–'))));
   return h('p', { class: 'txt' }, text.replace(/\x1d/g, '␝').replace(/\x1e/g, '␞').replace(/\x04/g, '␄'));
 }
-const VF = { FN: 'Name', TEL: 'Telefon', EMAIL: 'E-Mail', ORG: 'Firma', TITLE: 'Funktion', ROLE: 'Rolle', ADR: 'Anschrift', URL: 'Web', NOTE: 'Notiz', BDAY: 'Geburtstag', NICKNAME: 'Spitzname' };
+/* Nummer, Mail, Web und Anschrift im Kontakt antippbar machen */
+function vcLink(x) {
+  const v = x.value, go = u => () => { if (N && !N.openUri(u)) toast('Keine passende App gefunden'); };
+  const f = x.name === 'TEL' ? go('tel:' + v.replace(/[^\d+*#]/g, '')) : x.name === 'EMAIL' ? go('mailto:' + v) : x.name === 'ADR' ? go('geo:0,0?q=' + encodeURIComponent(v)) : x.name === 'URL' && /^(https?:\/\/)?[^\s:/]+\.[^\s]+$/i.test(v) ? () => openUrl(/^https?:/i.test(v) ? v : 'https://' + v) : null;
+  return f ? h('button', { class: 'lnk', onclick: f }, v) : v;
+}
+const VF = { FN: 'Name', TEL: 'Telefon', EMAIL: 'E-Mail', ORG: 'Firma', TITLE: 'Funktion', ROLE: 'Rolle', ADR: 'Anschrift', URL: 'Web', NOTE: 'Notiz', BDAY: 'Geburtstag', ANNIVERSARY: 'Jahrestag', 'X-ABDATE': 'Datum', LABEL: 'Adressetikett', IMPP: 'Messenger', CATEGORIES: 'Gruppen', NICKNAME: 'Spitzname' };
 const FN = { QRCode: 'QR-Code', QRCodeModel1: 'QR-Code Modell 1', QRCodeModel2: 'QR-Code', MicroQRCode: 'Micro QR', RMQRCode: 'rMQR', DataMatrix: 'Data Matrix', AztecCode: 'Aztec', AztecRune: 'Aztec Rune', EAN13: 'EAN-13', EAN8: 'EAN-8', UPCA: 'UPC-A', UPCE: 'UPC-E' };
 function eciList(b) { const s = Core.latin1(b), r = []; s.replace(/\\(\d{6})/g, (_, n) => { r.push(+n); return ''; }); return [...new Set(r)]; }
 function resultCard(r) {
@@ -300,7 +306,7 @@ function toMake(text) { go('make'); const k = /^BEGIN:VCARD/i.test(text) ? 'vcf'
 
 /* ================= NFC ================= */
 let nmode = 'read', recs = [], armed = false, nres = null, prog = null, nerr = '', lockOk = false, done = null;
-const CHIPS = [['NTAG213', 142], ['ICODE SLIX2', 308], ['NTAG215', 492], ['NTAG216', 868], ['NTAG I2C 2k', 1868], ['ST25DV16K', 2036], ['DESFire 4K', 4094], ['DESFire 8K oder ST25DV64K', 8180]];
+const CHIPS = [['NTAG213', 142], ['ICODE SLIX2', 308], ['NTAG215', 492], ['NTAG216', 868], ['NTAG I2C 2k', 1868], ['ST25DV16K', 2036], ['DESFire 4K', 4094], ['DESFire 8K', 7676], ['ST25DV64K', 8180]];
 const wave = () => { const d = h('div'); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>'; return d.firstChild; };
 function nfcStatus() { const s = N ? N.nfcState() : 'none', o = $('#nfcoff'); o.hidden = s === 'on'; o.replaceChildren(s === 'off' ? 'NFC ist ausgeschaltet.' : 'Dieses Gerät meldet kein NFC. In einem gesicherten Bereich wie Samsungs Secure Folder kann NFC gesperrt sein.', s === 'off' ? h('div', { class: 'row' }, h('button', { onclick: () => N.nfcSettings() }, 'NFC-Einstellungen')) : ''); return s; }
 $$('.seg button').forEach(b => b.onclick = () => { nerr = ''; nres = null; done = null; armed = false; lockOk = false; nfcMode(b.dataset.m); });
@@ -328,7 +334,7 @@ function drawNfc() {
     else {
       k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
       recs.forEach((r, i) => k.push(h('div', { class: 'item' }, h('div', {}, r.title, h('small', {}, r.sub)), h('button', { onclick: () => { recs.splice(i, 1); drawNfc(); }, 'aria-label': r.title + ' entfernen' }, 'Entfernen'))));
-      if (recs.length) { const n = ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, `Zusammen ${kb(n)}. ` + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire 16K oder größer.'))); }
+      if (recs.length) { const n = ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, `Zusammen ${kb(n)}. ` + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); }
       k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length, onclick: () => { armed = true; nerr = ''; arm(); drawNfc(); } }, 'Auf Chip schreiben')));
     }
   }
@@ -385,7 +391,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.5. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

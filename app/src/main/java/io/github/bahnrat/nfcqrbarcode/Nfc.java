@@ -6,6 +6,7 @@ import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.nfc.TagLostException;
 import android.nfc.tech.IsoDep;
+import android.nfc.tech.MifareClassic;
 import android.nfc.tech.Ndef;
 import android.nfc.tech.NdefFormatable;
 import android.nfc.tech.NfcA;
@@ -40,10 +41,12 @@ class Nfc implements NfcAdapter.ReaderCallback {
         try {
             if (!resumed || "off".equals(mode)) { adapter.disableReaderMode(act); return; }
             Bundle b = new Bundle(); b.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 3000);
-            adapter.enableReaderMode(act, this, TECHS | (compat ? 0 : NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK), b);
+            // Zum Umschalten nie ausschalten: In der Lücke würde Android selbst zugreifen und die App-Auswahl zeigen.
+            // NFC-V fehlt im Android-Weg absichtlich: Erst durch die geänderte Technikliste sucht der Leser neu und findet den aufliegenden Chip.
+            adapter.enableReaderMode(act, this, compat ? TECHS & ~NfcAdapter.FLAG_READER_NFC_V : TECHS | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, b);
         } catch (RuntimeException e) { /* NFC gerade nicht verfügbar */ }
     }
-    private void goCompat(final boolean c) { act.runOnUiThread(new Runnable() { public void run() { if (compat != c) { compat = c; if (adapter != null && resumed) adapter.disableReaderMode(act); apply(); } } }); }
+    private void goCompat(final boolean c) { act.runOnUiThread(new Runnable() { public void run() { if (compat != c) { compat = c; apply(); } } }); }
 
     /** Gleicher Chip? Zufallsnummern (4 Byte, beginnend mit 08) gelten als gleich. */
     private static boolean same(byte[] a, byte[] b) { return a != null && b != null && (Arrays.equals(a, b) || (a.length == 4 && b.length == 4 && a[0] == 8 && b[0] == 8)); }
@@ -83,7 +86,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
     }
 
     @Override public void onTagDiscovered(Tag tag) {
-        final String raw = mode; final byte[] data = payload; if ("off".equals(raw)) return;
+        final String raw = mode; final byte[] data = payload; if ("off".equals(raw) || "idle".equals(raw)) return; // idle: Leser bleibt an, damit Android nicht dazwischenfunkt
         final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
         if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); return; } // liegt noch auf, ist schon erledigt
         List<String> techs = Arrays.asList(tag.getTechList()); JSONObject r = ev("tag");
@@ -112,6 +115,22 @@ class Nfc implements NfcAdapter.ReaderCallback {
                         put(o, "dir", b64(k.dir)); put(o, "app", b64(k.app)); put(o, "log", b64(k.log)); put(o, "tickets", l);
                         put(r, "ka", o); put(r, "type", "eTicket-Chipkarte (VDV-KA)"); put(r, "formatted", false); settled(id); out.send(r); return;
                     }
+                }
+                if (io == null && "read".equals(m) && classic) {
+                    final MifareClassic mc = MifareClassic.get(tag);
+                    if (mc != null) {
+                        mc.connect(); tech = mc; put(r, "type", "MIFARE Classic");
+                        Classic k = Classic.read(new Classic.Card() {
+                            public boolean auth(int s, byte[] key) throws IOException { if (mc.authenticateSectorWithKeyA(s, key)) return true; if (!mc.isConnected()) throw new TagLostException(); return false; }
+                            public byte[] block(int n) throws IOException { return mc.readBlock(n); }
+                            public int sectors() { return mc.getSectorCount(); }
+                        }, new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } });
+                        put(r, "formatted", k != null); put(r, "ndef", k == null ? "" : b64(k.ndef)); if (k != null) put(r, "cap", k.capacity);
+                        settled(id); out.send(r); return;
+                    }
+                }
+                if (io == null && "read".equals(m) && tech != null) { // Typ 2 oder Typ 4 ohne NDEF: der Umweg über Android brächte nichts Neues
+                    put(r, "type", tech instanceof IsoDep ? "Chipkarte (ISO-DEP)" : "Typ 2 ohne NDEF"); put(r, "formatted", false); put(r, "ndef", ""); settled(id); out.send(r); return;
                 }
                 if (io == null) { if (tech != null) tech.close(); compatId = id; goCompat(true); out.send(copy(r, "again")); return; }
                 put(r, "type", io.detail); put(r, "raw", true);

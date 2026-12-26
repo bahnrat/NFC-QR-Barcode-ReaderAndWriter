@@ -1,0 +1,6 @@
+signatur/
+build/
+node_modules/
+*.jks
+*.apk
+__pycache__/

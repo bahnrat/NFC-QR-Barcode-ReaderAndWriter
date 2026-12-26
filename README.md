@@ -1,0 +1,82 @@
+# NFC-QR-Barcode-ReaderAndWriter
+
+Android-App, die QR-Codes, Strichcodes und NFC in einem liest und schreibt. Auf dem Handy heißt sie kurz **NFC QR Barcode**.
+
+Keine Internet-Berechtigung, keine Werbung, kein Verlauf. Alles bleibt auf dem Gerät.
+
+*English: Offline Android app that reads and writes QR codes, barcodes and NFC tags and displays railway tickets. The user interface is in German.*
+
+<img src="bilder/erstellen.png" width="230" alt="Code erstellen"> <img src="bilder/nfc.png" width="230" alt="NFC-Chip gelesen"> <img src="bilder/chipkarte.png" width="230" alt="Nachgebildete Chipkarte gelesen">
+
+> **Teststand:** Die App ist neu. NFC-Lesen und QR-Scannen liefen bereits auf einem echten Handy, vieles andere bisher nur am PC. Rückmeldungen sind willkommen.
+
+## Was sie kann
+
+- **Scannen:** QR, Micro QR, rMQR, Data Matrix, Aztec, PDF417, MaxiCode und die üblichen Strichcodes, per Kamera oder aus einem Bild. Mehrteilige QR-Codes setzt sie wieder zusammen.
+- **Erstellen:** 100 Codearten mit Zint. Bei QR alle Versionen, Fehlerkorrekturstufen und Masken, Kanji, ECI, GS1, FNC1 und Aufteilen auf bis zu 16 Codes. Export als PNG, SVG und EPS.
+- **NFC:** Lesen, Schreiben mit Gegenlesen, Kopieren und Sperren. Große Inhalte wie Kontakte mit Foto liest sie blockweise direkt vom Chip (Typ 2, 4 und 5).
+- **Fahrkarten:** Barcodes nach UIC 918.3 und 918.9, auch dynamische, sowie eTicket-Chipkarten nach VDV-KA.
+
+## Was sie nicht kann
+
+- **Echtheit prüfen:** Fahrkarten werden nur angezeigt. Unterschrift und Gültigkeit prüft die App nicht.
+- **VDV-Barcodes öffnen:** Sie werden erkannt, der Inhalt braucht aber die Schlüssel des VDV eTicket Service.
+- SQRC, iQR und Frame QR sind nicht offengelegt und fehlen deshalb. Han Xin, DotCode, Grid Matrix, Ultracode und Postcodes lassen sich nur erstellen, nicht scannen.
+
+## Installieren
+
+Benötigt Android 8 oder neuer.
+
+1. Die APK herunterladen, sobald unter **Releases** eine angeboten wird, oder selbst bauen (siehe unten).
+2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben.
+3. Für NFC den normalen Bereich des Handys nehmen. In gesicherten Bereichen wie Samsungs Secure Folder kann NFC gesperrt sein.
+
+## Mittesten
+
+Besonders hilfreich sind Tests mit:
+
+- NFC-Chips verschiedener Typen, vor allem großen (NTAG216, ICODE, ST25DV, DESFire). Zum Schreiben bitte nur Chips nehmen, deren Inhalt entbehrlich ist.
+- großen Kontaktdateien, auf NFC und als mehrteiliger QR-Code
+- DB-Tickets, Tickets anderer Bahnen und eTicket-Chipkarten
+
+„Sperren“ macht einen Chip **endgültig** schreibgeschützt.
+
+Fehler bitte über **Issues** melden.
+
+> **Bitte keine Ticketcodes, Bildschirmfotos von Fahrkarten oder ausgelesene Kartendaten hochladen.** Darin stehen Name und oft das Geburtsdatum, und Issues sind für alle sichtbar. Es reicht, die betroffene Zeile zu beschreiben.
+
+## Bauen
+
+Unter Ubuntu oder Debian, ohne Gradle:
+
+    sudo apt install default-jdk libandroid-23-java aapt apksigner zipalign dalvik-exchange zip
+    sh build.sh
+
+Das ergibt `build/NFC-QR-Barcode.apk`. Beim ersten Mal entsteht in `signatur/` ein eigener Signaturschlüssel. Der Ordner steht in `.gitignore` und gehört nicht ins Repository. Eine selbst gebaute APK lässt sich nicht über eine anders signierte installieren.
+
+Nur nach Änderungen an den Bibliotheken:
+
+    sh native/build.sh          # Zint, braucht das Paket emscripten
+    cd native/ticket && npm install dosipas-ts esbuild && npx esbuild entry.js --bundle --minify --format=iife --global-name=Uic --target=chrome90 --outfile=../../assets/uic.js
+
+## Prüfen
+
+    node test/core.test.js      # Codes erzeugen und zurücklesen
+    sh test/ka.sh               # nachgebildete Chipkarte
+    mkdir -p build/sim && javac -encoding UTF-8 -d build/sim src/io/github/bahnrat/nfcqrbarcode/TagIo.java test/sim/Sim.java && java -cp build/sim Sim
+    node test/ticket.test.mjs PFAD/ZU/node_modules/dosipas-ts
+
+Die Python-Dateien in `test/` prüfen die Oberfläche und brauchen Playwright und Google Chrome. `test/kaui.py` setzt `test/ka.sh` voraus, `test/cam.py` setzt `test/ui.py` und ffmpeg voraus.
+
+## Aufbau
+
+- `src/`: Android-Hülle in Java. `TagIo.java` liest und schreibt Chips, `KaCard.java` liest eTicket-Karten.
+- `assets/`: Oberfläche und Bibliotheken (WebAssembly)
+- `native/`: Quellen von Zint und des Ticket-Decoders
+- `lizenzen/`: Hinweise zu den verwendeten Bestandteilen
+
+## Lizenz
+
+GPL-3.0, siehe [LICENSE](LICENSE). Für die verwendeten Bibliotheken gelten deren eigene Lizenzen, siehe [lizenzen](lizenzen/README.md).
+
+QR Code ist eine eingetragene Marke von DENSO WAVE INCORPORATED. Das Projekt steht in keiner Verbindung zu Denso Wave, zu Verkehrsunternehmen oder zum VDV.

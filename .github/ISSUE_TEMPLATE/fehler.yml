@@ -1,0 +1,46 @@
+name: Fehler melden
+description: Etwas funktioniert nicht oder wird falsch angezeigt
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Bitte keine Ticketcodes, Bildschirmfotos von Fahrkarten, Kartendaten oder Kennwörter posten.** Darin stehen oft Name und Geburtsdatum, und dieser Eintrag ist für alle sichtbar.
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Bereich
+      options: [Scannen, Erstellen, NFC lesen, NFC schreiben, Fahrkarte als Barcode, Fahrkarte auf Chipkarte, Sonstiges]
+    validations:
+      required: true
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert, und was hättest du erwartet?
+      placeholder: "Beispiel: Bei „Gültig bis“ steht ein falsches Datum."
+    validations:
+      required: true
+  - type: input
+    id: geraet
+    attributes:
+      label: Handy und Android-Version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version der App (Seite „Info“)
+    validations:
+      required: true
+  - type: input
+    id: art
+    attributes:
+      label: Codeart oder Chip
+      description: "Bei NFC die Angaben „Art“ und „Techniken“, aber nicht die Seriennummer."
+  - type: checkboxes
+    id: daten
+    attributes:
+      label: Datenschutz
+      options:
+        - label: Mein Eintrag enthält keine Ticketcodes und keine persönlichen Daten.
+          required: true

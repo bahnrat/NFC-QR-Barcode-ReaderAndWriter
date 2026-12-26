@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'">
+<title>NFC QR Barcode</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<main>
+<section id="p-scan" class="page">
+  <div class="cam" id="cam"><video id="video" playsinline muted></video>
+    <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="cammsg" id="cammsg"></div>
+    <div class="camtools"><button id="b-torch" class="glass" hidden>Licht</button><label id="zoomw" class="glass" hidden>Zoom <input type="range" id="zoom"></label></div>
+  </div>
+  <div class="parts" id="parts" hidden></div>
+  <div class="row"><button id="b-scan" class="pri">Weiter scannen</button><button id="b-img">Bild auswählen</button></div>
+  <input type="file" id="f-img" accept="image/*" hidden>
+  <div id="scanres" aria-live="polite"></div>
+</section>
+<section id="p-make" class="page" hidden>
+  <h1>Code erstellen</h1>
+  <label class="f">Codeart<select id="sym"></select></label>
+  <p class="hint" id="symhint"></p>
+  <label class="f" id="kindw">Inhalt<select id="kind"></select></label>
+  <div id="form"></div>
+  <div class="paper" id="paper"><canvas id="cv"></canvas><p id="mkmsg" class="mkmsg"></p></div>
+  <div class="pager" id="pager" hidden><button id="pg-p" aria-label="Vorheriger Teil">‹</button><span id="pg-t"></span><button id="pg-n" aria-label="Nächster Teil">›</button><button id="pg-play">Abspielen</button></div>
+  <p class="meta" id="mkinfo"></p>
+  <div class="row" id="mkact"><button class="pri" data-x="share">Teilen</button><button data-x="png">PNG</button><button data-x="svg">SVG</button><button data-x="eps">EPS</button><button data-x="sheet" id="b-sheet" hidden>Alle auf ein Blatt</button></div>
+  <details id="opts"><summary>Einstellungen</summary><div id="optform"></div></details>
+</section>
+<section id="p-nfc" class="page" hidden>
+  <h1>NFC</h1>
+  <div class="note" id="nfcoff" hidden></div>
+  <div class="seg" role="tablist"><button data-m="read" class="on">Lesen</button><button data-m="write">Schreiben</button><button data-m="lock">Sperren</button></div>
+  <div id="nfcbody"></div>
+</section>
+<section id="p-info" class="page" hidden></section>
+</main>
+<nav><button data-p="scan" class="on"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Scannen</button>
+<button data-p="make"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6"/></svg>Erstellen</button>
+<button data-p="nfc"><svg viewBox="0 0 24 24"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>NFC</button>
+<button data-p="info"><svg viewBox="0 0 24 24"><path d="M12 11v6M12 7v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>Info</button></nav>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="zint.js"></script><script src="zxing.js"></script><script src="core.js"></script><script src="tickets.js"></script><script src="symbols.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,401 @@
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const h = (t, a = {}, ...k) => { const e = document.createElement(t); for (const n in a) { if (n.startsWith('on')) e.addEventListener(n.slice(2), a[n]); else if (n === 'class') e.className = a[n]; else if (a[n] === true) e.setAttribute(n, ''); else if (a[n] !== false && a[n] != null) e.setAttribute(n, a[n]); } e.append(...k.flat().filter(x => x != null && x !== false)); return e; };
+const N = window.Native || null, U = Core.utf8, kb = n => n < 1024 ? n + ' Byte' : (n / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' KB';
+let tt; const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2400); };
+window.onToast = o => toast(o.text);
+const copy = (t, secret) => { if (N) N.copy(t, !!secret); else navigator.clipboard && navigator.clipboard.writeText(t); toast('Kopiert'); };
+const save = (n, m, b) => N ? N.save(n, m, Core.b64enc(b)) : dl(n, m, b);
+const share = (n, m, b, view) => { if (!N) return dl(n, m, b); if (!N.share(n, m, Core.b64enc(b), !!view)) toast('Keine passende App gefunden'); };
+const dl = (n, m, b) => h('a', { href: URL.createObjectURL(new Blob([b], { type: m })), download: n }).click();
+const dlg = $('#dlg'); const closeDlg = () => dlg.open && dlg.close();
+const ask = (...k) => { dlg.replaceChildren(...k); dlg.showModal(); };
+const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file', accept: acc, hidden: true }); i.onchange = async () => { const f = i.files[0]; i.remove(); ok(f ? { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) } : null); }; document.body.append(i); i.click(); });
+
+/* ================= Navigation ================= */
+let page = 'scan';
+function go(p) {
+  page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
+  $('main').scrollTop = 0; stopPlay();
+  if (p === 'scan') { if (!shown) startCam(); } else stopCam();
+  if (p === 'nfc') nfcMode(nmode); else if (N) N.nfc('off', '');
+}
+$$('nav button').forEach(b => b.onclick = () => go(b.dataset.p));
+window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (page !== 'scan') { go('scan'); return true; } return false; };
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else if (page === 'scan' && !shown) startCam(); });
+window.onNativeResume = () => { if (page === 'nfc') nfcStatus(); };
+
+/* ================= Scannen ================= */
+const video = $('#video'), scv = document.createElement('canvas'), sctx = scv.getContext('2d', { willReadFrequently: true });
+const coll = new Core.Collector(); let stream = null, scanning = false, shown = false, last1d = '', camBusy = false, tick = 0;
+const LINEAR = /^(Codabar|Code|PZN|ITF|DataBar|EAN|ISBN|UPC|Telepen)/;
+const FORMATS = ['Codabar', 'Code39', 'Code39Ext', 'Code32', 'PZN', 'Code93', 'Code128', 'ITF', 'ITF14', 'DataBar', 'DataBarLtd', 'DataBarExp', 'DataBarExpStk', 'EANUPC', 'TelepenAlpha', 'PDF417', 'CompactPDF417', 'MicroPDF417', 'Aztec', 'QRCode', 'MicroQRCode', 'RMQRCode', 'DataMatrix', 'MaxiCode'];
+const readImg = (id, o = {}) => ZXingWASM.readBarcodes(id, { formats: FORMATS, textMode: 'Plain', eanAddOnSymbol: 'Read', maxNumberOfSymbols: 16, ...o });
+function camMsg(...k) { $('#cammsg').replaceChildren(...k); }
+async function startCam() {
+  if (stream || camBusy) return; camBusy = true; camMsg('Kamera startet …');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (page !== 'scan' || document.hidden) { camBusy = false; stopCam(); return; }
+    video.srcObject = stream; await video.play(); camMsg();
+    const t = stream.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {};
+    if (c.focusMode && c.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    $('#b-torch').hidden = !c.torch; $('#b-torch').dataset.on = '';
+    $('#zoomw').hidden = !(c.zoom && c.zoom.max > c.zoom.min); if (c.zoom) { const z = $('#zoom'); z.min = Math.max(1, c.zoom.min); z.max = Math.min(8, c.zoom.max); z.step = .1; z.value = 1; z.oninput = () => t.applyConstraints({ advanced: [{ zoom: +z.value }] }).catch(() => {}); }
+    scanning = true; loop();
+  } catch (e) {
+    stream = null;
+    camMsg(h('div', {}, /NotAllowed|Permission/.test(e.name) ? 'Kein Zugriff auf die Kamera.' : 'Die Kamera ist nicht verfügbar.'), h('button', { onclick: () => startCam() }, 'Noch einmal versuchen'), N && h('button', { onclick: () => N.appSettings() }, 'Berechtigung ändern'));
+  }
+  camBusy = false;
+}
+function stopCam() { scanning = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; } }
+$('#b-torch').onclick = e => { const on = !e.target.dataset.on; stream && stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] }).then(() => { e.target.dataset.on = on ? '1' : ''; }).catch(() => toast('Licht nicht verfügbar')); };
+async function loop() {
+  while (scanning) {
+    if (video.videoWidth && zxReady) {
+      const W = video.videoWidth, H = video.videoHeight, full = tick++ % 3 === 2, s = full ? 1 : .72; // abwechselnd Ausschnitt in voller Schärfe und ganzes Bild
+      const q = Math.min(W, H), w = full ? W : Math.round(q * s), hh = full ? H : Math.round(q * s), k = Math.min(1, 1100 / Math.max(w, hh));
+      scv.width = Math.round(w * k); scv.height = Math.round(hh * k);
+      sctx.drawImage(video, (W - w) / 2, (H - hh) / 2, w, hh, 0, 0, scv.width, scv.height);
+      let r = []; try { r = await readImg(sctx.getImageData(0, 0, scv.width, scv.height)); } catch (e) { console.error(e); }
+      if (scanning && r.length) handle(r, true);
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+}
+function handle(rs, live) {
+  const out = [];
+  for (const r of rs) {
+    const c = coll.add(r);
+    if (c) {
+      if (c.neu && N) N.buzz();
+      if (c.done) { r.merged = c; r.bytes = c.bytes; r.text = Core.decodeText(c.bytes); out.push(r); }
+      else { showParts(c); }
+    } else out.push(r);
+  }
+  if (live && out.length && out.every(r => LINEAR.test(r.format))) { const k = out.map(r => r.format + r.text).join('|'); if (k !== last1d) { last1d = k; return; } } // Strichcodes: zwei gleiche Lesungen
+  if (!out.length) return; last1d = '';
+  if (N) N.buzz(); shown = true; stopCam(); $('#cam').hidden = true; $('#parts').hidden = true; coll.clear();
+  $('#scanres').replaceChildren(...out.map(resultCard)); $('#b-scan').hidden = false; $('main').scrollTop = 0;
+}
+function showParts(c) {
+  const p = $('#parts'); p.hidden = false;
+  p.replaceChildren(h('strong', {}, `Mehrteiliger Code: ${c.have} von ${c.size} gelesen`), h('div', { class: 'dots' }, Array.from({ length: c.size }, (_, i) => h('i', { class: c.missing.includes(i + 1) ? '' : 'on' }))), h('div', { class: 'meta' }, 'Es fehlt noch Teil ' + c.missing.join(', ')));
+}
+$('#b-scan').onclick = () => { shown = false; coll.clear(); $('#scanres').replaceChildren(); $('#cam').hidden = false; $('#parts').hidden = true; $('#b-scan').hidden = true; startCam(); };
+$('#b-scan').hidden = true;
+$('#b-img').onclick = () => $('#f-img').click();
+$('#f-img').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) scanBlob(f); };
+async function scanBlob(f) {
+  try {
+    await zxLoad; const bm = await createImageBitmap(f); let r = [];
+    for (const m of [2000, 1000, 4000]) { const k = Math.min(1, m / Math.max(bm.width, bm.height)); if (m === 4000 && Math.max(bm.width, bm.height) <= 2000) break; const c = h('canvas'); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bm, 0, 0, c.width, c.height); r = await readImg(x.getImageData(0, 0, c.width, c.height), { tryDenoise: true }); if (r.length) break; }
+    if (!r.length) return toast('Kein Code im Bild gefunden'); handle(r, false);
+  } catch (e) { toast('Das Bild lässt sich nicht öffnen'); }
+}
+const printable = b => { let c = 0; for (const x of b) if (x < 9 || (x > 13 && x < 32 && x !== 29 && x !== 30 && x !== 4 && x !== 27)) c++; return c === 0; };
+const actions = (text, bytes, info, isText) => {
+  const b = [], A = (t, f, p) => b.push(h('button', { class: p ? 'pri' : '', onclick: f }, t));
+  if (info.kind === 'url') A('Öffnen', () => openUrl(text.trim()), 1);
+  if (info.kind === 'uri') A('Öffnen', () => { let s = text.trim(); const m = s.match(/^SMSTO:([^:]*):?([\s\S]*)$/i); if (m) s = 'smsto:' + m[1] + '?body=' + encodeURIComponent(m[2]); const mm = s.match(/^MATMSG:TO:(.*?);SUB:(.*?);BODY:([\s\S]*?);;/i); if (mm) s = `mailto:${mm[1]}?subject=${encodeURIComponent(mm[2])}&body=${encodeURIComponent(mm[3])}`; if (N && !N.openUri(s)) toast('Keine passende App gefunden'); }, 1);
+  if (info.kind === 'vcard') A('In Kontakte übernehmen', () => share('Kontakt.vcf', 'text/x-vcard', bytes, true), 1);
+  if (info.kind === 'ics') A('In Kalender übernehmen', () => share('Termin.ics', 'text/calendar', bytes, true), 1);
+  if (info.kind === 'wifi') A('Kennwort kopieren', () => copy(info.pass, true), 1);
+  if (isText) A('Kopieren', () => copy(text, info.kind === 'otp' || info.kind === 'wifi'));
+  const ext = info.kind === 'vcard' ? ['vcf', 'text/x-vcard'] : info.kind === 'ics' ? ['ics', 'text/calendar'] : isText ? ['txt', 'text/plain'] : ['bin', 'application/octet-stream'];
+  A('Speichern', () => save('Inhalt.' + ext[0], ext[1], bytes)); A('Teilen', () => share('Inhalt.' + ext[0], ext[1], bytes));
+  if (isText) { A('Neuer Code', () => toMake(text)); A('Auf NFC', () => toNfc(text)); }
+  return h('div', { class: 'row' }, b);
+};
+const openUrl = u => { let host = u; try { host = new URL(u).host; } catch (e) { /* zeigen */ } ask(h('h2', {}, 'Adresse öffnen?'), h('p', {}, 'Ziel: ', h('strong', {}, host)), h('p', { class: 'txt mono' }, u), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); if (N) { if (!N.openUri(u)) toast('Kein Browser gefunden'); } } }, 'Öffnen'))); };
+function contentView(text, bytes, info, isText) {
+  if (!isText) return h('p', { class: 'txt mono' }, Core.hex(bytes.subarray(0, 512)) + (bytes.length > 512 ? ' …' : ''));
+  if (info.kind === 'vcard' && info.cards.length) return h('div', {}, info.cards.length > 1 ? h('p', {}, h('strong', {}, info.cards.length + ' Kontakte')) : '', info.cards.slice(0, 50).map((c, i) => { const t = h('table', {}, c.f.filter(x => x.value && !/^(N|REV|PRODID|UID)$/.test(x.name)).slice(0, 40).map(x => h('tr', {}, h('td', {}, VF[x.name] || x.name), h('td', {}, x.value)))); if (c.photo) t.append(h('tr', {}, h('td', {}, 'Foto'), h('td', {}, 'enthalten, ' + kb(Math.round(c.photo * .75))))); return info.cards.length === 1 ? h('div', {}, h('h2', {}, c.name), t) : h('details', { open: i === 0 && info.cards.length < 4 }, h('summary', {}, c.name), t); }));
+  if (info.kind === 'wifi') return h('table', {}, [['Netzname', info.ssid], ['Kennwort', info.pass || '–'], ['Verschlüsselung', info.sec]].map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1]))));
+  if (info.kind === 'giro') return h('table', {}, info.rows.map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1] || '–'))));
+  return h('p', { class: 'txt' }, text.replace(/\x1d/g, '␝').replace(/\x1e/g, '␞').replace(/\x04/g, '␄'));
+}
+const VF = { FN: 'Name', TEL: 'Telefon', EMAIL: 'E-Mail', ORG: 'Firma', TITLE: 'Funktion', ROLE: 'Rolle', ADR: 'Anschrift', URL: 'Web', NOTE: 'Notiz', BDAY: 'Geburtstag', NICKNAME: 'Spitzname' };
+const FN = { QRCode: 'QR-Code', QRCodeModel1: 'QR-Code Modell 1', QRCodeModel2: 'QR-Code', MicroQRCode: 'Micro QR', RMQRCode: 'rMQR', DataMatrix: 'Data Matrix', AztecCode: 'Aztec', AztecRune: 'Aztec Rune', EAN13: 'EAN-13', EAN8: 'EAN-8', UPCA: 'UPC-A', UPCE: 'UPC-E' };
+function eciList(b) { const s = Core.latin1(b), r = []; s.replace(/\\(\d{6})/g, (_, n) => { r.push(+n); return ''; }); return [...new Set(r)]; }
+function resultCard(r) {
+  const isText = printable(r.bytes) || (r.hasECI && !/\u0000/.test(r.text)), info = isText ? Core.classify(r.text) : { kind: 'bin', label: 'Binärdaten' }, fn = FN[r.format] || r.format;
+  const sid = r.symbologyIdentifier, gs1 = r.contentType === 'GS1', rows = [['Codeart', fn + (r.version ? (/QR/.test(r.format) ? ', Version ' : ', ') + r.version : '')], ['Fehlerkorrektur', r.ecLevel], ['Umfang', `${kb(r.bytes.length)}${isText ? ', ' + [...r.text].length + ' Zeichen' : ''}`], ['Kennung', sid + (gs1 ? ' (GS1)' : /^\]Q[56]/.test(sid) ? ' (FNC1 an zweiter Stelle)' : '')]];
+  if (r.hasECI && !r.merged) rows.push(['Zeichensatz (ECI)', eciList(r.bytesECI).join(', ') || 'ja']);
+  if (r.merged) rows.push(['Besteht aus', r.merged.size + ' Codes' + (r.merged.parityOk === false ? ' – Prüfsumme weicht ab' : r.merged.parityOk ? ', Prüfsumme stimmt' : '')]);
+  const mk = (r.extra || '').match(/"DataMask":(\d)/); if (mk) rows.push(['Maskenmuster', mk[1]]);
+  if (r.isInverted) rows.push(['Farben', 'invertiert']); if (r.isMirrored) rows.push(['Lage', 'gespiegelt']);
+  if (Tickets.detect(r.bytes)) return ticketCard(r, rows, fn);
+  return h('article', { class: 'res' }, h('h2', {}, gs1 ? 'GS1-Daten' : info.label), h('p', { class: 'fmt' }, fn), contentView(r.text, r.bytes, info, isText), actions(r.text, r.bytes, info, isText),
+    h('details', {}, h('summary', {}, 'Technische Angaben'), h('table', {}, rows.filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, String(x[1]))))), isText && h('p', { class: 'txt mono', style: 'margin-top:10px' }, Core.hex(r.bytes.subarray(0, 256)) + (r.bytes.length > 256 ? ' …' : ''))));
+}
+
+/* Fahrkarten: Decoder und Bahnhofsliste erst bei Bedarf laden */
+let tkLoad = null;
+const loadJs = f => new Promise((ok, no) => document.head.append(h('script', { src: f, onload: ok, onerror: () => no(new Error('Der Ticketleser fehlt.')) })));
+const tbl = rows => h('table', {}, rows.map(x => h('tr', {}, h('td', {}, x[0]), h('td', { style: 'white-space:pre-line' }, String(x[1])))));
+function ticketCard(r, rows, fn) {
+  const box = h('div', {}, h('p', { class: 'hint' }, 'Fahrkarte wird gelesen …')), tech = h('div', {}, tbl(rows.filter(x => x[1]))), sub = h('p', { class: 'fmt' }, fn);
+  const act = h('div', { class: 'row' }), bin = () => [h('button', { onclick: () => save('Fahrkarte.bin', 'application/octet-stream', r.bytes) }, 'Rohdaten speichern')];
+  (async () => {
+    try {
+      await (tkLoad = tkLoad || Promise.all([loadJs('uic.js'), loadJs('stations.js')])); const t = await Tickets.parse(r.bytes); sub.textContent = `${fn}, ${t.format}`;
+      box.replaceChildren(...[t.note && h('p', {}, t.note), ...t.sections.map(s => h('div', { style: 'margin-bottom:14px' }, h('h3', {}, s.title), tbl(s.rows))), t.grid && h('details', { open: !t.sections.some(s => s.title === 'Fahrkarte') }, h('summary', {}, 'Aufdruck der Fahrkarte'), h('pre', { class: 'grid' }, t.grid)), t.raw && h('details', {}, h('summary', {}, 'Alle Felder'), h('pre', { class: 'grid wrap' }, t.raw)), !t.note && h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nur gelesen, nicht auf Echtheit geprüft.')].filter(Boolean));
+      tech.append(tbl(t.tech)); const txt = [...t.sections.map(s => s.title + '\n' + s.rows.map(x => x[0] + ': ' + x[1]).join('\n')), t.grid].filter(Boolean).join('\n\n');
+      act.replaceChildren(...[txt && h('button', { onclick: () => copy(txt, true) }, 'Kopieren'), ...bin()].filter(Boolean));
+    } catch (e) { box.replaceChildren(h('p', { class: 'err' }, 'Die Fahrkarte ist erkannt, lässt sich aber nicht vollständig lesen. ' + e.message)); act.replaceChildren(...bin()); }
+  })();
+  return h('article', { class: 'res' }, h('h2', {}, 'Fahrkarte'), sub, box, act, h('details', {}, h('summary', {}, 'Technische Angaben'), tech, h('p', { class: 'txt mono', style: 'margin-top:10px' }, Core.hex(r.bytes.subarray(0, 256)) + (r.bytes.length > 256 ? ' …' : ''))));
+}
+
+/* ================= Eingabemasken ================= */
+const wesc = s => s.replace(/([\\;,:"])/g, '\\$1'), day = d => d.replace(/[-:]/g, '') + (d.length === 16 ? '00' : '');
+const FORMS = {
+  text: { n: 'Text', f: [['t', 'Text', 'area']], g: v => v.t },
+  url: { n: 'Internetadresse', f: [['u', 'Adresse', 'url', 'https://']], g: v => v.u && !/^[a-z][a-z0-9+.-]*:/i.test(v.u) ? 'https://' + v.u : v.u },
+  contact: { n: 'Kontakt eingeben', f: [['first', 'Vorname', 2], ['last', 'Nachname', 2], ['org', 'Firma'], ['role', 'Funktion'], ['cell', 'Mobil', 'tel'], ['work', 'Telefon', 'tel'], ['mail', 'E-Mail', 'email'], ['url', 'Web', 'url'], ['street', 'Straße'], ['zip', 'PLZ', 2], ['city', 'Ort', 2], ['country', 'Land'], ['note', 'Notiz']], g: v => v.first || v.last || v.org ? Core.makeVcard(v) : '' },
+  vcf: { n: 'Kontaktdatei (VCF)', file: '.vcf,text/x-vcard,text/vcard' },
+  wifi: { n: 'WLAN-Zugang', f: [['s', 'Netzname'], ['p', 'Kennwort'], ['a', 'Verschlüsselung', [['WPA', 'WPA/WPA2/WPA3'], ['SAE', 'Nur WPA3'], ['WEP', 'WEP'], ['nopass', 'Offen']]], ['h', 'Netz ist versteckt', 'check']], g: v => v.s ? `WIFI:T:${v.a};S:${wesc(v.s)};${v.a === 'nopass' ? '' : `P:${wesc(v.p)};`}${v.h ? 'H:true;' : ''};` : '' },
+  mail: { n: 'E-Mail', f: [['a', 'An', 'email'], ['s', 'Betreff'], ['b', 'Text', 'area']], g: v => { const q = [v.s && 'subject=' + encodeURIComponent(v.s), v.b && 'body=' + encodeURIComponent(v.b)].filter(Boolean).join('&'); return v.a ? 'mailto:' + v.a + (q ? '?' + q : '') : ''; } },
+  tel: { n: 'Telefonnummer', f: [['t', 'Nummer', 'tel']], g: v => v.t ? 'tel:' + v.t.replace(/[^\d+*#]/g, '') : '' },
+  sms: { n: 'SMS', f: [['t', 'Nummer', 'tel'], ['b', 'Text', 'area']], g: v => v.t ? `SMSTO:${v.t.replace(/[^\d+]/g, '')}:${v.b}` : '', nfc: v => v.t ? `sms:${v.t.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(v.b)}` : '' },
+  geo: { n: 'Standort', f: [['a', 'Breite', 2, '51.5366'], ['o', 'Länge', 2, '9.9268']], g: v => v.a && v.o ? `geo:${v.a.replace(',', '.')},${v.o.replace(',', '.')}` : '' },
+  event: { n: 'Kalendertermin', f: [['s', 'Titel'], ['l', 'Ort'], ['a', 'Beginn', 'datetime-local'], ['e', 'Ende', 'datetime-local'], ['d', 'Beschreibung', 'area']], g: v => v.s && v.a ? ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NFC QR Barcode//DE', 'BEGIN:VEVENT', 'UID:' + day(v.a) + '-' + Core.xor(U(v.s)) + '@nfcqrbarcode', 'DTSTAMP:' + day(v.a), 'SUMMARY:' + v.s, v.l && 'LOCATION:' + v.l, 'DTSTART:' + day(v.a), 'DTEND:' + day(v.e || v.a), v.d && 'DESCRIPTION:' + v.d.replace(/\n/g, '\\n'), 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n') : '' },
+  giro: { n: 'SEPA-Überweisung (GiroCode)', f: [['n', 'Empfänger'], ['i', 'IBAN'], ['b', 'Betrag in Euro', 2, '12,50'], ['bic', 'BIC (freiwillig)', 2], ['z', 'Verwendungszweck']], g: v => { const i = v.i.replace(/\s/g, '').toUpperCase(); if (!v.n || !i) return ''; if (!iban(i)) throw new Error('Die IBAN stimmt nicht (Prüfziffer).'); const a = parseFloat(v.b.replace(',', '.')); return ['BCD', '002', '1', 'SCT', v.bic, v.n.slice(0, 70), i, a ? 'EUR' + a.toFixed(2) : '', '', '', v.z.slice(0, 140)].join('\n'); } },
+  gs1: { n: 'GS1-Daten', f: [['t', 'Daten mit Bezeichnern in Klammern', 'area', '[01]09501101530003[17]271231[10]ABC123']], g: v => v.t },
+  file: { n: 'Beliebige Datei', file: '*/*' },
+  segs: { n: 'Mehrere Zeichensätze (ECI-Abschnitte)' }
+};
+const iban = i => /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(i) && [...(i.slice(4) + i.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55)].reduce((r, d) => (r * 10 + +d) % 97, 0) === 1;
+/* Baut die Maske; get() liefert {text} oder {bytes} */
+function buildForm(box, kind, onchange, preset) {
+  const F = FORMS[kind], v = {}; box.replaceChildren();
+  if (F.file) {
+    let raw = preset || null, slim = false; const info = h('div');
+    const cur = () => { if (!raw) return null; if (kind !== 'vcf' || !slim) return raw.bytes; return U(Core.slimVcf(Core.decodeText(raw.bytes))); };
+    const draw = () => { info.replaceChildren(); if (!raw) return; const n = raw.bytes.length;
+      if (kind === 'vcf') { const t = Core.decodeText(raw.bytes), c = Core.parseVcf(t); const sn = U(Core.slimVcf(t)).length;
+        info.append(h('p', {}, h('strong', {}, c.length === 1 ? c[0].name : c.length + ' Kontakte'), `, ${kb(cur().length)}`)); if (!c.length) info.append(h('p', { class: 'err' }, 'Das sieht nicht nach einer Kontaktdatei aus.'));
+        if (sn < n - 200) { const i = h('input', { type: 'checkbox' }); i.checked = slim; i.onchange = () => { slim = i.checked; draw(); onchange(); }; info.append(h('label', { class: 'ck' }, i, h('span', {}, 'Fotos, Logos und Schlüssel weglassen', h('small', {}, `spart ${kb(n - sn)}, das Original bleibt unverändert`)))); } }
+      else info.append(h('p', {}, h('strong', {}, raw.name), ', ' + kb(n))); };
+    box.append(h('div', { class: 'row' }, h('button', { onclick: async () => { const f = await pickFile(F.file); if (f) { raw = f; slim = false; draw(); onchange(); } } }, kind === 'vcf' ? 'VCF-Datei auswählen' : 'Datei auswählen')), info); draw();
+    return { get: () => { const b = cur(); return { bytes: b || new Uint8Array(0), name: raw && raw.name, mime: raw && raw.type }; } };
+  }
+  if (kind === 'segs') {
+    const list = h('div'), rows = []; const add = (e = 3, t = '') => { const s = sel(ECIS.slice(2), e), i = h('input', { type: 'text', 'aria-label': 'Text des Abschnitts' }); i.value = t; const r = { s, i }; rows.push(r); s.onchange = i.oninput = onchange; list.append(h('div', { style: 'margin-bottom:12px' }, s, i)); };
+    list.className = 'f'; add(3, ''); add(7, ''); box.append(list, h('button', { onclick: () => add(26) }, 'Abschnitt hinzufügen'));
+    return { get: () => ({ segs: rows.filter(r => r.i.value).map(r => ({ bytes: U(r.i.value), eci: +r.s.value })) }) };
+  }
+  let two = null;
+  for (const [k, l, t, ex] of F.f) {
+    let i;
+    if (Array.isArray(t)) i = sel(t); else if (t === 'area') i = h('textarea', { placeholder: ex }); else i = h('input', { type: typeof t === 'string' ? (t === 'check' ? 'checkbox' : t) : 'text', placeholder: ex, autocomplete: 'off', autocapitalize: t === 'url' || t === 'email' ? 'none' : null });
+    v[k] = i; i.addEventListener('input', onchange);
+    if (t === 'check') box.append(h('label', { class: 'ck' }, i, h('span', {}, l))); else { const e = h('label', { class: 'f' }, l, i); if (t === 2) { if (!two) { two = h('div', { class: 'two' }); box.append(two); } two.append(e); if (two.children.length === 2) two = null; } else { two = null; box.append(e); } }
+  }
+  if (preset != null) v[F.f[0][0]].value = preset;
+  const vals = () => { const o = {}; for (const k in v) o[k] = v[k].type === 'checkbox' ? v[k].checked : v[k].value; return o; };
+  return { get: () => ({ text: F.g(vals()), nfc: F.nfc ? F.nfc(vals()) : null, vals: vals() }) };
+}
+function sel(o, val) { const s = h('select', {}, o.map(([v, t]) => h('option', { value: v }, t))); if (val != null) s.value = val; return s; }
+
+/* ================= Erstellen ================= */
+const CAP = { HRT: 1, ECI: 16, GS1: 32, QZ: 128, FIXED: 256, INIT: 512, FULL: 1024, SA: 4096 };
+const byId = {}; SYMS.forEach(([g, l]) => { $('#sym').append(h('optgroup', { label: g }, l.map(s => { byId[s.id] = s; s.g = g; return h('option', { value: s.id }, s.n); }))); });
+let cur = null, form = null, opt = {}, prim = null, parts = [], pi = 0, playT = null, jobs = null, mkT = 0;
+const is2d = s => /^(QR|Weitere)/.test(s.g);
+/* Welche Inhalte kann ein Code? Ein typisches Beispiel je Inhalt wird wirklich erzeugt; was scheitert, steht nicht zur Wahl. */
+const PROBE = { url: 'https://www.beispiel.de/seite/12345', contact: 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Müller;Jörg;;;\r\nFN:Jörg Müller\r\nTEL;TYPE=CELL:+491701234567\r\nEMAIL:joerg@beispiel.de\r\nEND:VCARD\r\n', vcf: 'Kontaktdatei ä\r\n'.repeat(19), wifi: 'WIFI:T:WPA;S:Mein Netz;P:geheim1234567;;', mail: 'mailto:info@beispiel.de?subject=Anfrage', tel: 'tel:+491701234567', sms: 'SMSTO:+491701234567:Hallo, bin da', geo: 'geo:51.5366,9.9268', event: 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//NFC QR Barcode//DE\r\nBEGIN:VEVENT\r\nUID:20270101T100000-12@nfcqrbarcode\r\nDTSTAMP:20270101T100000\r\nSUMMARY:Übung\r\nDTSTART:20270101T100000\r\nDTEND:20270101T110000\r\nEND:VEVENT\r\nEND:VCALENDAR' };
+const kindCache = {};
+function kindsFor(id, cap) {
+  if (kindCache[id]) return kindCache[id]; if (id === 143) return ['text']; // UPNQR nimmt nur den slowenischen Zahlschein
+  const M = Core.M, can = (segs, mode) => { try { Core.encode({ id, segs, mode }); return true; } catch (e) { return false; } }, one = (b, mode) => can([{ bytes: b }], mode), r = ['text'];
+  for (const k of ['url', 'contact', 'vcf', 'wifi', 'mail', 'tel', 'sms', 'geo', 'event']) if (one(U(PROBE[k]), M.UNI)) r.push(k);
+  if (id === 58) r.push('giro'); // GiroCode ist nur als QR-Code festgelegt
+  if (cap & CAP.GS1 && one(U('[01]09501101530003[17]271231[10]ABC123'), M.GS1)) r.push('gs1');
+  if (one(Uint8Array.from({ length: 256 }, (_, i) => i), M.DATA)) r.push('file');
+  if (cap & CAP.ECI && can([{ bytes: U('Größe'), eci: 3 }, { bytes: U('Привет'), eci: 7 }], M.UNI)) r.push('segs');
+  return kindCache[id] = r;
+}
+function setSym(id, kind, preset) {
+  cur = byId[id]; $('#sym').value = id; $('#symhint').textContent = cur.h || ''; const cap = Core.cap(+id), full = is2d(cur) && !cur.ex, K = $('#kind');
+  const ks = cur.gs1only ? ['gs1'] : full ? kindsFor(+id, cap) : ['text'];
+  const keep = kind || K.value; K.replaceChildren(...ks.map(k => h('option', { value: k }, FORMS[k].n))); K.value = ks.includes(keep) ? keep : ks[0]; $('#kindw').hidden = ks.length < 2;
+  buildOpts(cap); setKind(preset);
+}
+function setKind(preset) {
+  const k = $('#kind').value; form = buildForm($('#form'), k, later, preset != null ? preset : cur.data || (cur.ex && k !== 'file' ? cur.ex : null)); prim = null;
+  if (cur.prim) { prim = h('input', { type: 'text', autocomplete: 'off' }); if (cur.ex && !cur.primOpt) prim.value = cur.ex; prim.oninput = later; $('#form').append(h('label', { class: 'f' }, cur.prim, prim)); }
+  make();
+}
+$('#sym').onchange = e => setSym(e.target.value); $('#kind').onchange = () => setKind();
+const later = () => { clearTimeout(mkT); mkT = setTimeout(make, 180); };
+function buildOpts(cap) {
+  opt = {}; const b = $('#optform'); b.replaceChildren();
+  const S = (k, l, o, v) => { const e = sel(o, v); e.onchange = later; opt[k] = e; const f = h('label', { class: 'f' }, l, e); b.append(f); return f; }, C = (k, l, s, on) => { const e = h('input', { type: 'checkbox' }); e.checked = !!on; e.onchange = later; opt[k] = e; b.append(h('label', { class: 'ck' }, e, h('span', {}, l, s && h('small', {}, s)))); }, I = (k, l, t = 'text', ph) => { const e = h('input', { type: t, placeholder: ph, inputmode: t === 'number' ? 'numeric' : null }); e.oninput = later; opt[k] = e; const f = h('label', { class: 'f' }, l, e); b.append(f); return f; };
+  (cur.f || []).forEach(([k, l, o]) => S(k, l, o));
+  if (cap & CAP.ECI) S('eci', 'Zeichensatz', ECIS);
+  if (cap & CAP.FULL) C('full', 'Kanji-/Hanzi-Verdichtung auch für andere Daten', 'Kann den Code etwas kleiner machen.');
+  if (cur.qr) { S('split', 'Auf mehrere Codes aufteilen (Structured Append)', [['auto', 'Automatisch, wenn der Inhalt nicht passt'], ['no', 'Nie'], ...Array.from({ length: 15 }, (_, i) => [i + 2, (i + 2) + ' Codes'])]); I('aim', 'FNC1 an zweiter Stelle: Anwendungskennung', 'text', 'leer, 00 bis 99 oder ein Buchstabe'); }
+  else if (cap & CAP.SA) { const d = h('div', { class: 'two' }); d.append(I('sai', 'Teil Nummer', 'number'), I('sac', 'von insgesamt', 'number')); b.append(d); I('said', 'Kennung der Reihe (freiwillig)'); }
+  if (cap & CAP.INIT) C('init', 'Leserprogrammierung', 'Kennzeichnet den Code als Einstellbefehl für einen Scanner.');
+  if (is2d(cur) || +cur.id === 20 || +cur.id === 60) C('esc', 'Steuerzeichen als \\-Folgen eingeben', 'Zum Beispiel \\G für GS, \\R für RS, \\E für EOT, \\x1B, \\u00E4.');
+  if (cap & CAP.HRT) C('hrt', 'Klartext unter dem Code', '', true);
+  if (!(cap & CAP.FIXED)) I('height', 'Höhe in Modulbreiten (leer = nach Norm)', 'number');
+  C('quiet', 'Ruhezone nach Norm', 'Der helle Rand gehört zum Code. Ohne ihn lesen viele Scanner nicht.', true);
+  S('rot', 'Drehung', [[0, 'Keine'], [90, '90°'], [180, '180°'], [270, '270°']]);
+  S('px', 'Bildgröße (PNG)', [[4, 'Klein, 4 Pixel je Modul'], [10, 'Mittel, 10 Pixel je Modul'], [20, 'Groß, 20 Pixel je Modul'], [40, 'Druck, 40 Pixel je Modul']], 10);
+}
+const ov = k => opt[k] ? (opt[k].type === 'checkbox' ? opt[k].checked : opt[k].value) : '';
+function make() {
+  stopPlay(); parts = []; jobs = null; pi = 0; const msg = $('#mkmsg'); msg.className = 'mkmsg';
+  try {
+    const M = Core.M, k = $('#kind').value, d = form.get(), base = { id: +cur.id, mode: M.UNI, wsx: 0, wsy: 0, hrt: ov('hrt') !== false && !!ov('hrt') };
+    ['o1', 'o2'].forEach(x => { if (ov(x) !== '') base[x] = +ov(x); });
+    let o3 = ov('o3') !== '' ? +ov('o3') : 0; if (ov('mask') !== '') o3 += (+ov('mask') + 1) << 8; if (ov('full')) o3 += 200; if (ov('dm') !== '') o3 += +ov('dm'); if (o3) base.o3 = o3;
+    base.out = (ov('quiet') ? 0x800 : 0x1000) | (ov('init') ? 0x10 : 0); if (ov('height')) base.height = +ov('height'); base.rot = +ov('rot');
+    if (prim && prim.value) base.primary = prim.value;
+    if (ov('aim')) { const a = ov('aim').trim(); if (/^\d{1,2}$/.test(a)) base.aim = +a; else if (/^[A-Za-z]$/.test(a)) base.aim = a.charCodeAt(0) + 100; else throw new Error('Anwendungskennung: 00 bis 99 oder ein einzelner Buchstabe.'); }
+    let segs = d.segs, eci = ov('eci') || 'auto', raw = null;
+    if (k === 'gs1' && !cur.gs1only) base.mode = M.GS1; else if (d.bytes) { raw = d.bytes; base.mode = M.DATA; if (k === 'vcf' && eci === '26') segs = [{ bytes: raw, eci: 26 }]; }
+    else if (eci === 'raw' && !segs) { raw = U(d.text); base.mode = M.DATA; }
+    if (ov('esc')) base.mode |= M.ESC;
+    if (!segs) segs = [{ bytes: raw || U(d.text || ''), eci: /^\d+$/.test(eci) ? +eci : 0 }];
+    if (!segs.length || !segs[0].bytes.length) { $('#cv').hidden = true; msg.textContent = d.bytes ? 'Noch keine Datei gewählt.' : 'Der Code erscheint hier, sobald oben etwas eingetragen ist.'; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = true; return; }
+    const sp = ov('split');
+    const single = () => { jobs = [Object.assign({}, base, { segs, sa: ov('sac') > 1 ? { index: +ov('sai') || 1, count: +ov('sac'), id: ov('said') } : null })]; parts = jobs.map(j => Core.encode(j)); };
+    const multi = n => { if (d.segs || k === 'gs1' || ov('aim') || ov('esc')) throw new Error('Aufteilen geht nur mit einfachem Inhalt, nicht mit Abschnitten, GS1, FNC1 oder \\-Folgen.');
+      const b = segs[0].bytes, e = eci === '26' ? 26 : 0, mb = Object.assign({}, base, { mode: M.DATA }); jobs = []; const enc = Core.encode; parts = Core.splitQR(mb, b, e, n); const id = Core.xor(b); jobs = { mb, b, e, n: parts.length, id }; };
+    if (sp === 'auto') { try { single(); } catch (e) { if (e.code !== 5 || d.segs || k === 'gs1') throw e; multi(0); } } else if (+sp > 1) multi(+sp); else single();
+    showPart();
+  } catch (e) { parts = []; $('#cv').hidden = true; msg.className = 'mkmsg bad'; msg.textContent = e.message; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = true; }
+}
+const raster = (r, k) => { const c = h('canvas'); c.width = r.w; c.height = r.h; c.getContext('2d').putImageData(new ImageData(r.rgba, r.w, r.h), 0, 0); if (k === 1) return c; const z = h('canvas'); z.width = r.w * k; z.height = r.h * k; const x = z.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0, z.width, z.height); return z; };
+function showPart() {
+  const r = parts[pi], c = $('#cv'), k = Math.max(1, Math.floor(640 / Math.max(r.w, r.h))), z = raster(r, k); c.width = z.width; c.height = z.height; c.getContext('2d').drawImage(z, 0, 0); c.hidden = false; $('#mkmsg').textContent = '';
+  c.style.width = Math.min(480, r.w * Math.max(1, Math.floor(480 / Math.max(r.w, r.h))), innerWidth - 64) + 'px';
+  const qr = cur.qr || +cur.id === 97, inf = [];
+  if (cur.qr) inf.push(`Version ${(r.cols - 17) / 4}`);
+  inf.push(is2d(cur) ? `${r.cols} × ${r.rows} Module` : `${r.cols} Module breit`); if (r.eci) inf.push('ECI ' + r.eci); if (r.warn && !/ECI/.test(r.warn)) inf.push(r.warn);
+  const mi = $('#mkinfo'); mi.textContent = inf.join(' · ');
+  if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); mi.textContent = [...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar'].join(' · '); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
+}
+const step = n => { pi = (pi + n + parts.length) % parts.length; showPart(); };
+$('#pg-p').onclick = () => { stopPlay(); step(-1); }; $('#pg-n').onclick = () => { stopPlay(); step(1); };
+function stopPlay() { clearInterval(playT); playT = null; $('#pg-play').textContent = 'Abspielen'; }
+$('#pg-play').onclick = () => { if (playT) return stopPlay(); playT = setInterval(() => step(1), 1100); $('#pg-play').textContent = 'Anhalten'; };
+const png = c => new Promise(r => c.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/png'));
+$('#mkact').onclick = async e => {
+  const x = e.target.dataset.x; if (!x || !parts.length) return; const nm = 'Code ' + cur.n.replace(/[^\w-]+/g, ' ').trim() + (parts.length > 1 && x !== 'sheet' ? ` Teil ${pi + 1}` : '');
+  const px = +ov('px'), fit = r => Math.max(1, Math.min(Math.round(px / 2), Math.floor(8000 / Math.max(r.w, r.h)))); // Zint liefert 2 Pixel je Modul
+  try {
+    if (x === 'png') save(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
+    if (x === 'share') share(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
+    if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { let p = 0; const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); save(nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data); }
+    if (x === 'sheet') { const k = 3, w = Math.max(...parts.map(p => p.w)) * k, cols = Math.min(4, Math.ceil(Math.sqrt(parts.length))), rows = Math.ceil(parts.length / cols), g = 60, c = h('canvas'); c.width = cols * (w + g) + g; c.height = rows * (w + g + 40) + g; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = '#000'; q.font = '32px sans-serif'; q.textAlign = 'center'; parts.forEach((p, i) => { const X = g + (i % cols) * (w + g), Y = g + Math.floor(i / cols) * (w + g + 40); q.drawImage(raster(p, k), X, Y); q.fillText(`${i + 1} / ${parts.length}`, X + w / 2, Y + w + 36); }); save(nm + ' Blatt.png', 'image/png', await png(c)); }
+  } catch (er) { toast(er.message); }
+};
+function toMake(text) { go('make'); const k = /^BEGIN:VCARD/i.test(text) ? 'vcf' : 'text'; setSym(58, k, k === 'vcf' ? { name: 'Kontakt.vcf', bytes: U(text) } : text); }
+
+/* ================= NFC ================= */
+let nmode = 'read', recs = [], armed = false, nres = null, prog = null, nerr = '', lockOk = false, done = null;
+const CHIPS = [['NTAG213', 142], ['ICODE SLIX2', 308], ['NTAG215', 492], ['NTAG216', 868], ['NTAG I2C 2k', 1868], ['ST25DV16K', 2036], ['DESFire 4K', 4094], ['DESFire 8K oder ST25DV64K', 8180]];
+const wave = () => { const d = h('div'); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>'; return d.firstChild; };
+function nfcStatus() { const s = N ? N.nfcState() : 'none', o = $('#nfcoff'); o.hidden = s === 'on'; o.replaceChildren(s === 'off' ? 'NFC ist ausgeschaltet.' : 'Dieses Gerät meldet kein NFC. In einem gesicherten Bereich wie Samsungs Secure Folder kann NFC gesperrt sein.', s === 'off' ? h('div', { class: 'row' }, h('button', { onclick: () => N.nfcSettings() }, 'NFC-Einstellungen')) : ''); return s; }
+$$('.seg button').forEach(b => b.onclick = () => { nerr = ''; nres = null; done = null; armed = false; lockOk = false; nfcMode(b.dataset.m); });
+function nfcMode(m) { nmode = m; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
+function arm() { if (!N) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc('write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('off', ''); }
+const ndef = () => Core.buildNdef(recs.map(r => r.rec));
+window.onNfc = e => {
+  if (e.ev === 'prog') { prog = e; const p = $('#nprog'); if (p) { p.max = e.total; p.value = e.done; $('#nprogt').textContent = `${kb(e.done)} von ${kb(e.total)}`; } else drawNfc(); return; }
+  if (e.ev === 'again') { prog = null; nerr = 'Falls sich nichts tut: Chip kurz abheben und noch einmal anlegen.'; return drawNfc(); }
+  if (e.ev === 'begin') { nerr = ''; prog = { done: 0, total: 1 }; return drawNfc(); }
+  prog = null; if (N) N.buzz();
+  if (e.err) { nerr = e.err; return drawNfc(); }
+  nerr = '';
+  if (e.mode === 'read') { nres = e; try { e.bytes = Core.b64dec(e.ndef || ''); e.recs = e.bytes.length ? Core.parseNdef(e.bytes) : []; if (e.recs.length === 1 && e.recs[0].tnf === 0) e.recs = []; } catch (x) { e.recs = []; nerr = x.message; } }
+  else { done = e; armed = false; lockOk = false; arm(); }
+  drawNfc();
+};
+const tapBox = (t, s) => h('div', { class: 'tap live' }, wave(), h('h2', {}, t), prog ? h('div', {}, h('progress', { id: 'nprog', max: prog.total, value: prog.done }), h('div', { class: 'meta', id: 'nprogt' }, 'Verbunden, Handy ruhig halten …')) : h('p', { class: 'hint' }, s));
+function drawNfc() {
+  const B = $('#nfcbody'), k = []; if (nerr) k.push(h('p', { class: 'err', role: 'alert' }, nerr));
+  if (nmode === 'read') { k.push(tapBox('Chip oder Fahrkarte an die Rückseite halten', 'Große Inhalte brauchen ein paar Sekunden. Das Handy so lange aufgelegt lassen.')); if (nres) k.push(...tagCards(nres)); }
+  if (nmode === 'write') {
+    if (done) k.push(h('div', { class: 'res' }, h('h2', { class: 'ok' }, done.unverified ? 'Geschrieben' : 'Geschrieben und gegengelesen'), h('p', {}, `${kb(done.written)} auf ${done.type}${done.cap > 0 ? ` (Platz für ${kb(done.cap)})` : ''}.${done.formattedNow ? ' Der Chip wurde dabei eingerichtet.' : ''}`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { done = null; armed = true; arm(); drawNfc(); } }, 'Nächsten Chip beschreiben'), h('button', { onclick: () => { done = null; recs = []; drawNfc(); } }, 'Neuer Inhalt'))));
+    else if (armed) k.push(tapBox('Jetzt den Chip anlegen', `${kb(ndef().length)} werden geschrieben. Der bisherige Inhalt wird überschrieben.`), h('div', { class: 'row' }, h('button', { onclick: () => { armed = false; nerr = ''; arm(); drawNfc(); } }, 'Abbrechen')));
+    else {
+      k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
+      recs.forEach((r, i) => k.push(h('div', { class: 'item' }, h('div', {}, r.title, h('small', {}, r.sub)), h('button', { onclick: () => { recs.splice(i, 1); drawNfc(); }, 'aria-label': r.title + ' entfernen' }, 'Entfernen'))));
+      if (recs.length) { const n = ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, `Zusammen ${kb(n)}. ` + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire 16K oder größer.'))); }
+      k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length, onclick: () => { armed = true; nerr = ''; arm(); drawNfc(); } }, 'Auf Chip schreiben')));
+    }
+  }
+  if (nmode === 'lock') {
+    if (done) k.push(h('p', { class: 'ok' }, 'Der Chip ist jetzt dauerhaft schreibgeschützt.'));
+    else if (lockOk) k.push(tapBox('Chip zum Sperren anlegen', 'Danach lässt sich der Inhalt nie wieder ändern.'), h('div', { class: 'row' }, h('button', { onclick: () => { lockOk = false; arm(); drawNfc(); } }, 'Abbrechen')));
+    else k.push(h('p', {}, 'Sperren macht einen Chip dauerhaft schreibgeschützt. Das lässt sich nicht rückgängig machen, auch nicht mit einer anderen App.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => ask(h('h2', {}, 'Wirklich dauerhaft sperren?'), h('p', {}, 'Der nächste angelegte Chip wird für immer schreibgeschützt. Vorher am besten einmal auslesen.'), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); lockOk = true; nerr = ''; arm(); drawNfc(); } }, 'Ja, sperren'))) }, 'Chip sperren')));
+  }
+  B.replaceChildren(...k);
+}
+function kaCards(e) {
+  const q = e.ka, b = Core.b64dec, t = Tickets.chipcard({ dir: b(q.dir), app: b(q.app), log: b(q.log), tickets: q.tickets.map(b) }), txt = t.sections.map(s => s.title + '\n' + s.rows.map(x => x[0] + ': ' + x[1]).join('\n')).join('\n\n');
+  return [h('article', { class: 'res' }, h('h2', {}, 'Fahrkarte'), h('p', { class: 'fmt' }, 'Chipkarte, eTicket nach VDV-KA'), t.empty && h('p', {}, 'Auf der Karte ist keine Fahrkarte gespeichert.'), t.sections.map(s => h('div', { style: 'margin-bottom:14px' }, h('h3', {}, s.title), tbl(s.rows))),
+    t.log.length ? h('details', {}, h('summary', {}, `Logbuch der Karte (${t.log.length})`), h('p', { class: 'hint' }, 'Vorgänge wie Ausgabe und Kontrollen, die die Karte selbst gespeichert hat.'), tbl(t.log)) : '', h('details', {}, h('summary', {}, 'Alle Felder'), h('pre', { class: 'grid wrap' }, t.raw)),
+    h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nur gelesen, nicht auf Echtheit geprüft.'), h('div', { class: 'row' }, h('button', { onclick: () => copy(txt, true) }, 'Kopieren')))];
+}
+function tagCards(e) {
+  const c = e.recs.map(r => { const d = Core.describe(r), isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
+    const v = /^image\//.test(d.mime || '') ? h('img', { src: `data:${d.mime};base64,${Core.b64enc(r.payload)}`, style: 'max-width:100%;border-radius:6px', alt: 'Bild vom Chip' }) : contentView(d.text || '', b, info, isT); return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), v, a); });
+  if (e.ka) { try { c.push(...kaCards(e)); } catch (x) { c.push(h('p', { class: 'err' }, 'Die Fahrkarte ist erkannt, lässt sich aber nicht deuten: ' + x.message)); } }
+  if (!c.length && !nerr) c.push(h('p', {}, e.formatted ? 'Der Chip ist leer.' : 'Auf dem Chip sind keine NDEF-Daten.' + (e.raw || e.canFormat ? ' Er lässt sich beim Schreiben einrichten.' : '')));
+  const used = e.bytes ? e.bytes.length : 0;
+  c.push(h('article', { class: 'res' }, h('h2', {}, 'Chip'), h('table', {}, [['Art', e.type], ['Seriennummer', e.uid], ['Speicher', e.cap > 0 ? `${used} von ${e.cap} Byte belegt` : ''], ['Schreibschutz', e.formatted ? (e.ro ? 'ja' : 'nein') : ''], ['Techniken', e.techs]].filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))),
+    e.recs.length ? h('div', { class: 'row' }, h('button', { onclick: () => { recs = e.recs.map(r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; }); nres = null; nfcMode('write'); } }, 'Inhalt auf anderen Chip kopieren')) : ''));
+  return c;
+}
+const NK = ['vcf', 'contact', 'url', 'text', 'wifi', 'tel', 'mail', 'sms', 'geo', 'event', 'file', 'app'];
+FORMS.app = { n: 'Android-App starten', f: [['p', 'Paketname', 'text', 'de.beispiel.app']], g: v => v.p };
+function addRec() {
+  const s = sel(NK.map(k => [k, FORMS[k].n])), box = h('div'), er = h('p', { class: 'err' }); let f = buildForm(box, 'vcf', () => {}); s.onchange = () => { er.textContent = ''; f = buildForm(box, s.value, () => {}); };
+  ask(h('h2', {}, 'Eintrag hinzufügen'), h('label', { class: 'f' }, 'Art', s), box, er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => {
+    const k = s.value, d = f.get(); if (d.bytes ? !d.bytes.length : !d.text) { er.textContent = 'Bitte zuerst etwas eintragen oder auswählen.'; return; } if (k === 'wifi' && d.vals.a === 'WEP') { er.textContent = 'WEP lässt sich nicht auf NFC-Chips ablegen.'; return; } recs.push(mkRec(k, d)); closeDlg(); nfcMode('write'); } }, 'Hinzufügen')));
+}
+function mkRec(k, d) {
+  const R = Core.rec, T = (rec, sub) => ({ rec, title: FORMS[k].n, sub });
+  if (k === 'vcf' || k === 'contact') { const b = d.bytes || U(d.text), c = Core.parseVcf(Core.decodeText(b)); return T(R.mime('text/vcard', b), `${c.length === 1 ? c[0].name : c.length + ' Kontakte'}, ${kb(b.length)}`); }
+  if (k === 'text') return T(R.text(d.text), d.text); if (k === 'app') return T(R.app(d.text), d.text); if (k === 'wifi') return T(R.wifi(d.vals.s, d.vals.p, d.vals.a === 'nopass' ? 'open' : 'mixed'), d.vals.s);
+  if (k === 'event') return T(R.mime('text/calendar', U(d.text)), d.vals.s); if (k === 'file') return T(R.mime(d.mime || 'application/octet-stream', d.bytes), `${d.name}, ${kb(d.bytes.length)}`);
+  const u = d.nfc || d.text; return T(R.uri(u), u);
+}
+function toNfc(text) {
+  const c = Core.classify(text); let r; if (c.kind === 'vcard') r = mkRec('vcf', { bytes: U(text) }); else if (c.kind === 'wifi') r = mkRec('wifi', { vals: { s: c.ssid, p: c.pass, a: c.sec === 'offen' ? 'nopass' : c.sec } });
+  else if (c.kind === 'url' || (c.kind === 'uri' && !/^(smsto|matmsg):/i.test(text))) r = mkRec('url', { text: text.trim() }); else r = mkRec('text', { text });
+  recs = [r]; done = null; armed = false; nerr = ''; nmode = 'write'; go('nfc');
+}
+
+/* ================= Aus anderen Apps ================= */
+window.onIncoming = () => {
+  const s = N && N.incoming(); if (!s) return; const o = JSON.parse(s); if (o.err) return toast(o.err); const b = Core.b64dec(o.data);
+  if (/^image\//.test(o.mime)) { go('scan'); return scanBlob(new Blob([b], { type: o.mime })); }
+  const t = Core.decodeText(b), c = Core.classify(t);
+  ask(h('h2', {}, c.kind === 'vcard' ? (c.cards.length === 1 ? c.cards[0].name : c.cards.length + ' Kontakte') : c.label), h('p', { class: 'meta' }, kb(b.length)), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { closeDlg(); toMake(t); } }, 'Als QR-Code'), h('button', { class: 'pri', onclick: () => { closeDlg(); toNfc(t); } }, 'Auf NFC-Chip')), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen')));
+};
+
+/* ================= Info ================= */
+const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+  h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
+  h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
+  h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),
+  h('h2', {}, 'Was nicht geht'), h('p', {}, 'SQRC, iQR und Frame QR gehören Denso Wave und sind nicht offengelegt. QR-Codes nach dem alten Modell 1 kann die App lesen, aber nicht erstellen. Einige seltene Zint-Codes lassen sich erstellen, aber nicht scannen, zum Beispiel Han Xin, DotCode, Grid Matrix, Ultracode und die Postcodes.'),
+  h('h2', {}, 'Quelltext'), h('p', {}, 'Freie Software unter der GPL-3.0, ohne Gewähr. Quelltext und Fehlermeldungen: github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter'),
+  h('h2', {}, 'Verwendete Bibliotheken'), h('p', { class: 'txt' }, LIC), h('p', { class: 'meta' }, 'QR Code ist eine eingetragene Marke von DENSO WAVE INCORPORATED.'));
+
+/* ================= Start ================= */
+let zxReady = false;
+const zxLoad = ZXingWASM.prepareZXingModule({ overrides: { locateFile: p => p.endsWith('.wasm') ? 'zxing_reader.wasm' : p }, fireImmediately: true }).then(() => { zxReady = true; });
+zxLoad.catch(e => camMsg('Der Leser konnte nicht geladen werden: ' + e.message));
+const zLoad = ZintModule().then(m => { Core.useZint(m); setSym(58, 'text'); });
+go('scan'); Promise.all([zxLoad, zLoad]).then(() => { document.body.dataset.ready = '1'; window.onIncoming(); });

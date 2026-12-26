@@ -1,0 +1,174 @@
+package io.github.bahnrat.nfcqrbarcode;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public class MainActivity extends Activity {
+    private static final String HOST = "nfcqrbarcode.local", BASE = "https://" + HOST + "/";
+    private static final int CAM = 1, PICK = 2, SAVE = 3;
+    private WebView web; private Nfc nfc; private PermissionRequest camReq; private ValueCallback<Uri[]> picker;
+    private byte[] saveData; private String incoming; private boolean ready = false;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        nfc = new Nfc(this, new Nfc.Out() { public void send(JSONObject o) { js("onNfc", o); } });
+        web = new WebView(this); setContentView(web);
+        bars();
+        WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(true); /* für die Dateiauswahl */
+        s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(false); s.setDomStorageEnabled(false);
+        web.setWebViewClient(new Assets()); web.setWebChromeClient(new Chrome()); web.addJavascriptInterface(new Bridge(), "Native");
+        if (b == null) take(getIntent());
+        web.loadUrl(BASE + "index.html");
+    }
+    private void bars() {
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int bg = Color.parseColor(dark ? "#12171C" : "#F3F5F6"); web.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg);
+        web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* helle Navigationsleiste */);
+    }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); if (ready) web.evaluateJavascript("window.onIncoming&&onIncoming()", null); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); nfc.resume(true); if (ready) web.evaluateJavascript("window.onNativeResume&&onNativeResume()", null); }
+    @Override protected void onPause() { nfc.resume(false); web.onPause(); super.onPause(); }
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("!!(window.onBack&&onBack())", new ValueCallback<String>() { public void onReceiveValue(String v) { if (!"true".equals(v)) finish(); } });
+    }
+
+    private void js(final String fn, final JSONObject o) {
+        runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window." + fn + "&&" + fn + "(" + o.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null); } });
+    }
+
+    /** Liefert nur mitgelieferte Dateien. Alles andere wird abgewiesen, die App hat zudem keine Internet-Berechtigung. */
+    private class Assets extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl(); String sch = u.getScheme(); if ("blob".equals(sch) || "data".equals(sch)) return null;
+            HashMap<String, String> h = new HashMap<String, String>();
+            if (HOST.equals(u.getHost())) try {
+                String p = u.getPath().substring(1); if (p.contains("..")) throw new IOException();
+                String m = p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : p.endsWith(".wasm") ? "application/wasm" : p.endsWith(".png") ? "image/png" : "text/plain";
+                h.put("Cache-Control", "no-store");
+                return new WebResourceResponse(m, m.startsWith("text") ? "utf-8" : null, 200, "OK", h, getAssets().open(p));
+            } catch (IOException e) { /* 404 */ }
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Nicht vorhanden", h, new ByteArrayInputStream(new byte[0]));
+        }
+        @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return !url.startsWith(BASE); }
+        @Override public void onPageFinished(WebView v, String url) { ready = true; }
+    }
+
+    private class Chrome extends WebChromeClient {
+        @Override public void onPermissionRequest(final PermissionRequest r) {
+            runOnUiThread(new Runnable() { public void run() {
+                boolean cam = false; for (String x : r.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(x)) cam = true;
+                if (!cam || !HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                else { camReq = r; requestPermissions(new String[]{Manifest.permission.CAMERA}, CAM); }
+            } });
+        }
+        @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+            if (picker != null) picker.onReceiveValue(null); picker = cb;
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT); i.addCategory(Intent.CATEGORY_OPENABLE);
+            String[] a = p.getAcceptTypes(); i.setType(a.length > 0 && a[0].startsWith("image/") ? "image/*" : "*/*");
+            try { startActivityForResult(i, PICK); } catch (ActivityNotFoundException e) { picker = null; return false; }
+            return true;
+        }
+    }
+    @Override public void onRequestPermissionsResult(int c, String[] p, int[] g) {
+        if (c != CAM || camReq == null) return;
+        if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) camReq.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else camReq.deny();
+        camReq = null;
+    }
+    @Override protected void onActivityResult(int c, int res, Intent d) {
+        Uri u = res == RESULT_OK && d != null ? d.getData() : null;
+        if (c == PICK && picker != null) { picker.onReceiveValue(u == null ? null : new Uri[]{u}); picker = null; }
+        if (c == SAVE && u != null && saveData != null) {
+            String msg = "Gespeichert";
+            try { OutputStream o = getContentResolver().openOutputStream(u); try { o.write(saveData); } finally { o.close(); } } catch (Exception e) { msg = "Speichern nicht möglich"; }
+            JSONObject j = new JSONObject(); try { j.put("text", msg); } catch (JSONException e) { /* nie */ } js("onToast", j);
+        }
+        if (c == SAVE) saveData = null;
+    }
+
+    /** Aus anderen Apps geteilte oder geöffnete Inhalte übernehmen (VCF, Text, Bild). */
+    private void take(Intent i) {
+        if (i == null || i.getAction() == null) return;
+        Uri u = Intent.ACTION_SEND.equals(i.getAction()) ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : null;
+        String text = Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : null;
+        try {
+            JSONObject o = new JSONObject();
+            if (u != null && "content".equals(u.getScheme()) && !(getPackageName() + ".teilen").equals(u.getAuthority())) {
+                InputStream in = getContentResolver().openInputStream(u); ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] x = new byte[16384]; int n;
+                try { while ((n = in.read(x)) > 0) { b.write(x, 0, n); if (b.size() > 20000000) throw new IOException("zu groß"); } } finally { in.close(); }
+                String t = i.getType() != null ? i.getType() : getContentResolver().getType(u);
+                o.put("mime", t == null ? "" : t); o.put("data", Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP));
+            } else if (text != null) { o.put("mime", "text/plain"); o.put("data", Base64.encodeToString(text.getBytes("UTF-8"), Base64.NO_WRAP)); } else return;
+            incoming = o.toString();
+        } catch (Exception e) { incoming = "{\"err\":\"Die Datei konnte nicht gelesen werden.\"}"; }
+    }
+
+    private class Bridge {
+        @JavascriptInterface public String nfcState() { return nfc.state(); }
+        @JavascriptInterface public void nfc(final String mode, final String b64) { final byte[] d = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.DEFAULT); runOnUiThread(new Runnable() { public void run() { nfc.set(mode, d); } }); }
+        @JavascriptInterface public void nfcSettings() { go(new Intent(Settings.ACTION_NFC_SETTINGS)); }
+        @JavascriptInterface public void appSettings() { go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        @JavascriptInterface public String incoming() { String s = incoming; incoming = null; return s == null ? "" : s; }
+        @JavascriptInterface public void buzz() { runOnUiThread(new Runnable() { public void run() { web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); } }); }
+        @JavascriptInterface public void copy(final String t, final boolean secret) { runOnUiThread(new Runnable() { public void run() {
+            ClipData c = ClipData.newPlainText("NFC QR Barcode", t);
+            if (secret && android.os.Build.VERSION.SDK_INT >= 24) try { android.os.PersistableBundle x = new android.os.PersistableBundle(); x.putBoolean("android.content.extra.IS_SENSITIVE", true); c.getDescription().getClass().getMethod("setExtras", android.os.PersistableBundle.class).invoke(c.getDescription(), x); } catch (Exception e) { /* ältere Geräte */ }
+            ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(c); } }); }
+        @JavascriptInterface public boolean openUri(String s) {
+            Uri u = Uri.parse(s); String k = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+            if ("smsto".equals(k) || "sms".equals(k) || "mailto".equals(k)) return go(new Intent(Intent.ACTION_SENDTO, u));
+            if ("tel".equals(k)) return go(new Intent(Intent.ACTION_DIAL, u));
+            if ("http".equals(k) || "https".equals(k) || "geo".equals(k)) return go(new Intent(Intent.ACTION_VIEW, u));
+            return false;
+        }
+        @JavascriptInterface public void save(final String name, final String mime, String b64) {
+            final byte[] d = Base64.decode(b64, Base64.DEFAULT);
+            runOnUiThread(new Runnable() { public void run() { saveData = d;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType(mime); i.putExtra(Intent.EXTRA_TITLE, name);
+                try { startActivityForResult(i, SAVE); } catch (ActivityNotFoundException e) { saveData = null; } } });
+        }
+        @JavascriptInterface public boolean share(String name, String mime, String b64, boolean view) {
+            try {
+                Uri u = ShareProvider.put(MainActivity.this, name, Base64.decode(b64, Base64.DEFAULT));
+                Intent i = new Intent(view ? Intent.ACTION_VIEW : Intent.ACTION_SEND); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (view) i.setDataAndType(u, mime); else { i.setType(mime); i.putExtra(Intent.EXTRA_STREAM, u); i.setClipData(ClipData.newRawUri(name, u)); }
+                return go(view ? i : Intent.createChooser(i, null));
+            } catch (IOException e) { return false; }
+        }
+        private boolean go(Intent i) { try { startActivity(i); return true; } catch (RuntimeException e) { return false; } }
+    }
+}

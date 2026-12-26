@@ -36,6 +36,16 @@ Benötigt Android 8 oder neuer.
 2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Android oder Play Protect kann dabei warnen, weil die App nicht aus dem Play Store kommt.
 3. In gesicherten Bereichen wie Samsungs Secure Folder kann NFC gesperrt sein. Auf einem Samsung-Handy hat es dort im Test funktioniert. Falls nicht, die App im normalen Bereich installieren.
 
+## Karten und Chips richtig auflegen
+
+1. Die Karte am besten auf einen Tisch legen und mit dem Daumen leicht am Rand festhalten.
+2. Das Smartphone mit der Rückseite auflegen und langsam verschieben, bis es die Karte erkennt. Die NFC-Antenne sitzt je nach Modell an einer anderen Stelle, oft in der Mitte oder im oberen Drittel.
+3. Danach nichts mehr bewegen, bis der Inhalt angezeigt wird. Vor allem DESFire-Karten reagieren empfindlich, da kann schon ein halber Millimeter genügen.
+
+Reißt der Kontakt ab, setzt die App von selbst neu an. Hilft das nicht, das Smartphone ohne Hülle auflegen.
+
+**Ältere Geräte ohne „NFC Extended Length“:** Die App braucht diese Funktion nicht, sie überträgt auch große Inhalte in kleinen Blöcken. Andere Apps können bei großen Inhalten darauf angewiesen sein.
+
 ## Mittesten
 
 Besonders hilfreich sind Tests mit:

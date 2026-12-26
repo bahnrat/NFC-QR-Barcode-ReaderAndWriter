@@ -1,5 +1,5 @@
 package android.nfc.tech; import android.nfc.*; import java.io.*; import java.util.*;
-public class MifareClassic extends Base { MifareClassic(Tag t){super(t);} int open=-1; public static MifareClassic get(Tag t){return has(t,"MifareClassic")?new MifareClassic(t):null;}
+public class MifareClassic extends Base { MifareClassic(Tag t){super(t);} int open=-1; public void connect() throws IOException { if(t.noswitch) throw new IOException(); super.connect(); } public static MifareClassic get(Tag t){return has(t,"MifareClassic")?new MifareClassic(t):null;}
  static final byte[] MAD={(byte)0xA0,(byte)0xA1,(byte)0xA2,(byte)0xA3,(byte)0xA4,(byte)0xA5},NDEF={(byte)0xD3,(byte)0xF7,(byte)0xD3,(byte)0xF7,(byte)0xD3,(byte)0xF7};
  public int getSectorCount(){return t.mem==null||t.mem.length==1024?16:40;} static int sec(int b){return b<128?b/4:32+(b-128)/16;}
  public boolean authenticateSectorWithKeyA(int s,byte[] k) throws IOException{ if(NfcAdapter.field!=t||t.halt) throw new TagLostException(); open=-1; if(t.mem==null||!Arrays.equals(s==0||s==16?MAD:NDEF,k)) {t.halt=true; if(t.lost) throw new TagLostException(); return false;} open=s; return true; }

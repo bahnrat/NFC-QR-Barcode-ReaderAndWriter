@@ -56,6 +56,8 @@ public class NfcSim {
             A.lift(); Thread.sleep(5200); put(badge, 800); chk("erneut angelegt, wieder gelesen" + w, count("tag") == 2);
         }
         badge.lost = false;
+        Tag duo = tag(0x66, false, false, "IsoDep", "NfcA", "MifareClassic"); duo.noswitch = true;
+        mode("read"); put(duo, 2500); chk("Ausweis mit zwei Chipteilen", count("tag") == 1 && last("err") == null && Boolean.FALSE.equals(last("formatted")));
         mode("read"); put(k1, 1500); chk("Classic 1K mit 700 Byte", count("tag") == 1 && NfcAdapter.discoveries == 1 && b64(m1).equals(last("ndef")) && Integer.valueOf(716).equals(last("cap")));
         mode("read"); put(k4, 1500); chk("Classic 4K mit 3300 Byte", count("tag") == 1 && b64(m4).equals(last("ndef")));
         mode("read"); put(tag(8, false, false, "IsoDep", "NfcA"), 2500); chk("Bankkarte", count("tag") == 1 && NfcAdapter.discoveries == 1);

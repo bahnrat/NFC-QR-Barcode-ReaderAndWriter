@@ -58,12 +58,22 @@ public class MainActivity extends Activity {
         web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* helle Navigationsleiste */);
     }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); }
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); if (ready) web.evaluateJavascript("window.onIncoming&&onIncoming()", null); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); nfc.resume(true); if (ready) web.evaluateJavascript("window.onNativeResume&&onNativeResume()", null); }
-    @Override protected void onPause() { nfc.resume(false); web.onPause(); super.onPause(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); android.nfc.Tag t = i.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG); if (t != null) { nfc.handed(t); return; } take(i); if (ready) web.evaluateJavascript("window.onIncoming&&onIncoming()", null); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); nfc.resume(true); guard(true); for (int ms : new int[]{400, 1500}) web.postDelayed(again, ms); if (ready) web.evaluateJavascript("window.onNativeResume&&onNativeResume()", null); }
+    @Override protected void onPause() { web.removeCallbacks(again); guard(false); nfc.resume(false); web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("!!(window.onBack&&onBack())", new ValueCallback<String>() { public void onReceiveValue(String v) { if (!"true".equals(v)) finish(); } });
+    }
+
+    private final Runnable again = new Runnable() { public void run() { nfc.again(); } };
+    /** Findet Android trotz allem selbst eine Karte, bekommt sie diese App und nicht die Kontakte oder die App-Auswahl. */
+    private void guard(boolean on) {
+        if (nfc.adapter == null) return;
+        try {
+            if (on) nfc.adapter.enableForegroundDispatch(this, android.app.PendingIntent.getActivity(this, 0, new Intent(this, getClass()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 31 ? 0x02000000 /* FLAG_MUTABLE */ : 0)), null, null);
+            else nfc.adapter.disableForegroundDispatch(this);
+        } catch (RuntimeException e) { nfc.log("Vorrang der App: " + e); }
     }
 
     private void js(final String fn, final JSONObject o) {
@@ -140,6 +150,10 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public String nfcState() { return nfc.state(); }
         @JavascriptInterface public void nfc(final String mode, final String b64) { final byte[] d = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.DEFAULT); runOnUiThread(new Runnable() { public void run() { nfc.set(mode, d); } }); }
+        @JavascriptInterface public String nfcLog() {
+            String v = ""; try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* nie */ }
+            return "NFC QR Barcode " + v + ", Android " + android.os.Build.VERSION.RELEASE + ", " + android.os.Build.MODEL + ", NFC " + nfc.state() + "\n" + nfc.protocol();
+        }
         @JavascriptInterface public void nfcSettings() { go(new Intent(Settings.ACTION_NFC_SETTINGS)); }
         @JavascriptInterface public void appSettings() { go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
         @JavascriptInterface public String incoming() { String s = incoming; incoming = null; return s == null ? "" : s; }

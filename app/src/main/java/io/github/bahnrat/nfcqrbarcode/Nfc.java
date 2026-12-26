@@ -33,13 +33,25 @@ class Nfc implements NfcAdapter.ReaderCallback {
     private volatile byte[] settledId; private volatile long settledAt;   // zuletzt fertig behandelter Chip
 
     Nfc(Activity a, Out o) { act = a; out = o; adapter = NfcAdapter.getDefaultAdapter(a); }
+    /** Ablaufprotokoll für die Fehlersuche: nur Schritte und Techniken, keine Seriennummern und keine Inhalte. */
+    private final java.util.ArrayDeque<String> log = new java.util.ArrayDeque<String>(); private long t0 = System.currentTimeMillis();
+    void log(String s) { synchronized (log) { log.add(String.format(java.util.Locale.ROOT, "%8.2f s  %s", (System.currentTimeMillis() - t0) / 1000.0, s)); while (log.size() > 80) log.remove(); } }
+    String protocol() { StringBuilder b = new StringBuilder(); synchronized (log) { for (String s : log) b.append(s).append('\n'); } return b.toString(); }
+    private volatile boolean busy = false; private volatile long lastFound = 0;
+    /** Android verwirft das Einschalten manchmal still, wenn die App gerade erst nach vorn kommt. Deshalb kurz danach noch einmal. */
+    void again() { if (resumed && !busy && System.currentTimeMillis() - lastFound > 1500) { log("Leser nochmals eingeschaltet"); apply(); } }
+    /** Zweite Sicherung: Android hat die Karte selbst gefunden und uns übergeben, weil der Leser noch nicht an war. */
+    void handed(final Tag t) {
+        log("Karte kam über Android (Leser war nicht an)"); final long at = System.currentTimeMillis();
+        new Thread(new Runnable() { public void run() { try { Thread.sleep(500); } catch (InterruptedException e) { return; } if (!busy && lastFound < at) onTagDiscovered(t); } }, "nfc-uebergabe").start();
+    }
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
     /** Nur im UI-Thread. */
     void set(String m, byte[] p) {
         settledId = null; refusedId = null;
         if ("read".equals(m) && "read".equals(mode)) return; // Leser läuft schon, nicht stören
-        watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
-    void resume(boolean r) { watchGen++; settledId = null; refusedId = null; resumed = r; apply(); }
+        log("Betriebsart " + m); watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
+    void resume(boolean r) { watchGen++; settledId = null; refusedId = null; resumed = r; log(r ? "App vorn" : "App im Hintergrund"); apply(); }
     private void apply() {
         if (adapter == null) return;
         try {
@@ -49,7 +61,8 @@ class Nfc implements NfcAdapter.ReaderCallback {
             // Zum Umschalten nie ausschalten: In der Lücke würde Android selbst zugreifen und die App-Auswahl zeigen.
             // NFC-V fehlt im Android-Weg absichtlich: Erst durch die geänderte Technikliste sucht der Leser neu und findet den aufliegenden Chip.
             adapter.enableReaderMode(act, this, compat ? TECHS & ~NfcAdapter.FLAG_READER_NFC_V : TECHS | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, b);
-        } catch (RuntimeException e) { /* NFC gerade nicht verfügbar */ }
+            log(compat ? "Leser an (über Android)" : "Leser an");
+        } catch (RuntimeException e) { log("Leser ließ sich nicht einschalten: " + e); }
     }
     private void goCompat(final boolean c) { act.runOnUiThread(new Runnable() { public void run() { if (compat != c) { compat = c; apply(); } } }); }
 
@@ -91,6 +104,11 @@ class Nfc implements NfcAdapter.ReaderCallback {
     }
 
     @Override public void onTagDiscovered(Tag tag) {
+        StringBuilder s = new StringBuilder(); for (String x : tag.getTechList()) s.append(' ').append(x.substring(x.lastIndexOf('.') + 1));
+        NfcA na = NfcA.get(tag); lastFound = System.currentTimeMillis(); log("Karte gefunden, Betriebsart " + mode + ":" + s + (na == null ? "" : String.format(" SAK %02X ATQA %s", na.getSak(), hex(na.getAtqa(), ""))));
+        busy = true; try { handle(tag); } finally { busy = false; lastFound = System.currentTimeMillis(); log("fertig"); }
+    }
+    private void handle(Tag tag) {
         final String raw = mode; final byte[] data = payload; if ("idle".equals(raw)) return;
         final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
         if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); return; } // liegt noch auf, ist schon erledigt
@@ -113,11 +131,16 @@ class Nfc implements NfcAdapter.ReaderCallback {
                 else if (techs.contains("android.nfc.tech.NfcA") && !classic) { NfcA a = NfcA.get(tag); if (a.getSak() == 0 && !Arrays.equals(a.getAtqa(), new byte[]{0, 0x0C})) { a.connect(); a.setTimeout(700); tech = a; io = new TagIo.Type2(new ALink(a)); } }
                 if (io != null) {
                     io.setProgress(new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } });
-                    io.open();
+                    if (classic) { // Ausweis mit zwei Chipteilen: Hakt der ISO-Teil, bleibt noch der Classic-Teil
+                        try { io.open(); } catch (IOException e) { log("ISO-Teil antwortet nicht: " + e); io = null; }
+                    } else io.open();
+                    log(io == null ? "weiter mit Classic" : io.formatted ? "NDEF vorhanden" : "kein NDEF");
+                    if (io != null)
                     if (!io.formatted && !(io instanceof TagIo.Type5)) io = null; // Android kann solche Chips evtl. noch einrichten
                 }
                 if (io == null && tech instanceof IsoDep && "read".equals(m)) { // Fahrkarte auf Chipkarte?
-                    KaCard k = KaCard.read(new ALink(tech), new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } });
+                    KaCard k = null;
+                    try { k = KaCard.read(new ALink(tech), new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } }); } catch (IOException e) { log("Fahrkartensuche: " + e); if (!classic) throw e; }
                     if (k != null) {
                         JSONObject o = new JSONObject(); org.json.JSONArray l = new org.json.JSONArray(); for (byte[] x : k.tickets) l.put(b64(x));
                         put(o, "dir", b64(k.dir)); put(o, "app", b64(k.app)); put(o, "log", b64(k.log)); put(o, "tickets", l);
@@ -127,9 +150,12 @@ class Nfc implements NfcAdapter.ReaderCallback {
                 if (io == null && "read".equals(m) && classic) {
                     final MifareClassic mc = MifareClassic.get(tag);
                     if (mc != null) {
-                        mc.connect(); tech = mc; put(r, "type", "MIFARE Classic");
+                        if (tech != null) { try { tech.close(); } catch (IOException e) { /* egal */ } tech = null; }
+                        put(r, "type", "MIFARE Classic");
+                        try { mc.connect(); } catch (IOException e) { log("Classic-Teil lässt sich nicht öffnen: " + e); throw new Classic.Refused(); }
+                        tech = mc; log("Classic verbunden, " + mc.getSectorCount() + " Sektoren");
                         Classic k = Classic.read(new Classic.Card() {
-                            public boolean auth(int s, byte[] key) throws IOException { return mc.authenticateSectorWithKeyA(s, key); }
+                            public boolean auth(int s, byte[] key) throws IOException { try { boolean ok = mc.authenticateSectorWithKeyA(s, key); if (!ok || s == 0) log("Sektor " + s + (ok ? " offen" : " abgelehnt")); return ok; } catch (IOException e) { log("Sektor " + s + ": " + e); throw e; } }
                             public byte[] block(int n) throws IOException { return mc.readBlock(n); }
                             public int sectors() { return mc.getSectorCount(); }
                         }, new TagIo.Progress() { public void at(int d, int t) { prog(d, t); } });
@@ -178,9 +204,11 @@ class Nfc implements NfcAdapter.ReaderCallback {
             }
             settled(id); out.send(r);
         } catch (Classic.Refused e) {
+            log("kein lesbares NDEF" + (quiet ? ", Nachprüfung" : ""));
             put(r, "formatted", false); put(r, "ndef", ""); refusedId = id; refusedAt = System.currentTimeMillis(); refusedN = quiet ? 2 : 1;
             if (!quiet) out.send(r);
         } catch (Exception e) {
+            log("Fehler: " + e + (e.getStackTrace().length > 0 ? " in " + where(e) : ""));
             put(r, "err", e instanceof TagIo.TagException ? e.getMessage() : e instanceof TagLostException || e instanceof IOException || e instanceof SecurityException
                 ? "Verbindung zum Chip verloren. Handy ruhig aufgelegt lassen und erneut anlegen." : "Unerwarteter Fehler: " + e);
             if (e instanceof NeedFormat) put(r, "needFormat", true);
@@ -191,6 +219,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
             else if (tech != null) try { tech.close(); } catch (Exception e) { /* egal */ }
         }
     }
+    private static String where(Exception e) { StringBuilder b = new StringBuilder(); int n = 0; for (StackTraceElement x : e.getStackTrace()) if (n++ < 4) b.append(b.length() > 0 ? " < " : "").append(x.getMethodName()).append(':').append(x.getLineNumber()); return b.toString(); }
     private static JSONObject copy(JSONObject o, String ev) { try { JSONObject c = new JSONObject(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); c.put(k, o.get(k)); } c.put("ev", ev); return c; } catch (org.json.JSONException e) { return o; } }
     private static String kind(String t) {
         if (Ndef.MIFARE_CLASSIC.equals(t)) return "MIFARE Classic"; if (Ndef.NFC_FORUM_TYPE_1.equals(t)) return "Typ 1 (Topaz)"; if (Ndef.NFC_FORUM_TYPE_2.equals(t)) return "Typ 2";

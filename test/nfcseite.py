@@ -10,7 +10,7 @@ def chk(n,ok):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
-    pg.add_init_script("window.M=[];window.Native={nfcState:()=>'on',nfc(m){M.push(m)},incoming:()=>'',buzz(){},copy(){}}"); pg.goto('http://127.0.0.1:8127/index.html'); pg.wait_for_selector('body[data-ready]')
+    pg.add_init_script("window.M=[];window.Native={nfcState:()=>'on',nfc(m){M.push(m)},incoming:()=>'',buzz(){},copy(){},nfcLog:()=>'NFC QR Barcode 1.9.1, Android 16\\n    0.10 s  App vorn\\n    0.42 s  Karte gefunden, Betriebsart read: IsoDep NfcA MifareClassic SAK 28 ATQA 0400'}"); pg.goto('http://127.0.0.1:8127/index.html'); pg.wait_for_selector('body[data-ready]')
     last=lambda: pg.evaluate('M[M.length-1]'); page=lambda: pg.evaluate("document.querySelector('nav .on').dataset.p")
     badge="{mode:'read',uid:'11:22:33:44',techs:'NfcA, MifareClassic',type:'MIFARE Classic',formatted:false,ndef:''}"
     vc="{mode:'read',uid:'08:22:33:44',techs:'IsoDep, NfcA',type:'Typ 4',formatted:true,ro:false,cap:7676,ndef:Core.b64enc(Core.buildNdef([{tnf:2,type:new TextEncoder().encode('text/vcard'),payload:new TextEncoder().encode('BEGIN:VCARD\\r\\nVERSION:3.0\\r\\nFN:Erika Muster\\r\\nEND:VCARD\\r\\n')}]))}"
@@ -18,6 +18,7 @@ with sync_playwright() as p:
     n=pg.evaluate('M.length'); pg.evaluate(f"onNfc({{...{vc},ev:'begin'}})"); chk('Scannen: wechselt zu NFC',page()=='nfc'); chk('ohne den Leser zu stören',pg.evaluate('M.length')==n)
     pg.evaluate(f"onNfc({{...{vc},ev:'tag'}})"); chk('DESFire-Kontakt sichtbar','Erika Muster' in pg.inner_text('#nfcbody'))
     pg.click('nav [data-p=info]'); chk('Info: Leser an',last()=='read'); pg.evaluate(f"onNfc({{...{badge},ev:'tag'}})"); t=pg.inner_text('#nfcbody'); chk('Firmenausweis: Auskunft, kein Fehler',page()=='nfc' and 'keine NDEF-Daten' in t and 'verloren' not in t)
+    pg.click('nav [data-p=info]'); pg.click('text=NFC-Protokoll'); pg.wait_for_timeout(200); os.makedirs(ROOT+'/build/shots',exist_ok=True); pg.screenshot(path=ROOT+'/build/shots/protokoll.png'); chk('Protokoll sichtbar','Karte gefunden' in pg.inner_text('#dlg')); pg.click('#dlg >> text=Schließen')
     pg.click('nav [data-p=make]'); chk('Erstellen: Leser an, ohne zu lesen',last()=='idle'); pg.evaluate(f"onNfc({{...{badge},ev:'tag'}})"); chk('Erstellen: Eingaben bleiben stehen',page()=='make')
     pg.click('nav [data-p=scan]'); chk('nie ausgeschaltet','off' not in pg.evaluate('M')); chk('keine Skriptfehler',not er); b.close()
 print('ALLE OK' if not bad else 'FEHLER %d'%bad); raise SystemExit(bad)

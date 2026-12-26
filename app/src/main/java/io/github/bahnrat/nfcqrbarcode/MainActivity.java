@@ -58,7 +58,10 @@ public class MainActivity extends Activity {
         web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* helle Navigationsleiste */);
     }
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); }
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); android.nfc.Tag t = i.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG); if (t != null) { nfc.handed(t); return; } take(i); if (ready) web.evaluateJavascript("window.onIncoming&&onIncoming()", null); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); android.nfc.Tag t = i.getParcelableExtra(android.nfc.NfcAdapter.EXTRA_TAG); if (t != null) {
+            android.os.Parcelable[] m = i.getParcelableArrayExtra(android.nfc.NfcAdapter.EXTRA_NDEF_MESSAGES);
+            nfc.handed(t, m != null && m.length > 0 ? ((android.nfc.NdefMessage) m[0]).toByteArray() : null); return;
+        } take(i); if (ready) web.evaluateJavascript("window.onIncoming&&onIncoming()", null); }
     @Override protected void onResume() { super.onResume(); web.onResume(); nfc.resume(true); guard(true); for (int ms : new int[]{400, 1500}) web.postDelayed(again, ms); if (ready) web.evaluateJavascript("window.onNativeResume&&onNativeResume()", null); }
     @Override protected void onPause() { web.removeCallbacks(again); guard(false); nfc.resume(false); web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }

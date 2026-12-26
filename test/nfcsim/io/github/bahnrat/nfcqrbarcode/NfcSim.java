@@ -58,6 +58,11 @@ public class NfcSim {
         badge.lost = false;
         Tag duo = tag(0x66, false, false, "IsoDep", "NfcA", "MifareClassic"); duo.noswitch = true;
         mode("read"); put(duo, 2500); chk("Ausweis mit zwei Chipteilen", count("tag") == 1 && last("err") == null && Boolean.FALSE.equals(last("formatted")));
+        for (int i = 0; i < 2; i++) { // Android war schneller und übergibt die Karte: Pause, Übergabe, wieder vorn
+            final Tag des = tag(8, i == 0, false, "IsoDep", "NfcA", "Ndef"); final byte[] in = i == 0 ? rnd(891) : null; mode("read");
+            ui(new Runnable() { public void run() { n.resume(false); n.handed(des, in); n.resume(true); } }); put(des, 2500);
+            chk("von Android übergeben, " + (i == 0 ? "mit" : "ohne") + " Inhalt", count("tag") == 1 && last("err") == null && (in == null || b64(in).equals(last("ndef"))));
+        }
         mode("read"); put(k1, 1500); chk("Classic 1K mit 700 Byte", count("tag") == 1 && NfcAdapter.discoveries == 1 && b64(m1).equals(last("ndef")) && Integer.valueOf(716).equals(last("cap")));
         mode("read"); put(k4, 1500); chk("Classic 4K mit 3300 Byte", count("tag") == 1 && b64(m4).equals(last("ndef")));
         mode("read"); put(tag(8, false, false, "IsoDep", "NfcA"), 2500); chk("Bankkarte", count("tag") == 1 && NfcAdapter.discoveries == 1);

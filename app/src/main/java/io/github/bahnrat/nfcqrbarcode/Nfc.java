@@ -39,10 +39,22 @@ class Nfc implements NfcAdapter.ReaderCallback {
     String protocol() { StringBuilder b = new StringBuilder(); synchronized (log) { for (String s : log) b.append(s).append('\n'); } return b.toString(); }
     private volatile boolean busy = false; private volatile long lastFound = 0;
     /** Android verwirft das Einschalten manchmal still, wenn die App gerade erst nach vorn kommt. Deshalb kurz danach noch einmal. */
-    void again() { if (resumed && !busy && System.currentTimeMillis() - lastFound > 1500) { log("Leser nochmals eingeschaltet"); apply(); } }
+    void again() {
+        if (!resumed || busy || System.currentTimeMillis() - lastFound < 1500) return;
+        // Nach dem Start greift erst ein Neustart des Lesers; nochmals einschalten allein genügt nicht auf jedem Gerät.
+        if (!cycled && adapter != null) { cycled = true; log("Leser neu gestartet"); try { adapter.disableReaderMode(act); } catch (RuntimeException e) { /* egal */ } } else log("Leser nochmals eingeschaltet");
+        apply();
+    }
+    private boolean cycled = false; private long handedAt = 0;
     /** Zweite Sicherung: Android hat die Karte selbst gefunden und uns übergeben, weil der Leser noch nicht an war. */
-    void handed(final Tag t) {
-        log("Karte kam über Android (Leser war nicht an)"); final long at = System.currentTimeMillis();
+    void handed(final Tag t, byte[] ndef) {
+        log("Karte kam über Android, " + (ndef == null ? "ohne Inhalt" : ndef.length + " Byte Inhalt"));
+        if (ndef != null && "read".equals(mode)) { // Android hat schon gelesen; noch einmal lesen wäre nur eine Fehlerquelle
+            JSONObject r = ev("tag"); StringBuilder tl = new StringBuilder(); for (String s : t.getTechList()) { if (tl.length() > 0) tl.append(", "); tl.append(s.substring(s.lastIndexOf('.') + 1)); }
+            put(r, "uid", hex(t.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", "read"); put(r, "formatted", true); put(r, "ndef", b64(ndef));
+            Ndef n = Ndef.get(t); if (n != null) { put(r, "type", kind(n.getType())); put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); }
+            settled(t.getId()); handedAt = lastFound = System.currentTimeMillis(); out.send(r); return;
+        } final long at = System.currentTimeMillis();
         new Thread(new Runnable() { public void run() { try { Thread.sleep(500); } catch (InterruptedException e) { return; } if (!busy && lastFound < at) onTagDiscovered(t); } }, "nfc-uebergabe").start();
     }
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
@@ -51,7 +63,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
         settledId = null; refusedId = null;
         if ("read".equals(m) && "read".equals(mode)) return; // Leser läuft schon, nicht stören
         log("Betriebsart " + m); watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
-    void resume(boolean r) { watchGen++; settledId = null; refusedId = null; resumed = r; log(r ? "App vorn" : "App im Hintergrund"); apply(); }
+    void resume(boolean r) { watchGen++; if (System.currentTimeMillis() - handedAt > 1500) settledId = null; refusedId = null; resumed = r; log(r ? "App vorn" : "App im Hintergrund"); apply(); }
     private void apply() {
         if (adapter == null) return;
         try {
@@ -111,7 +123,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
     private void handle(Tag tag) {
         final String raw = mode; final byte[] data = payload; if ("idle".equals(raw)) return;
         final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
-        if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); return; } // liegt noch auf, ist schon erledigt
+        if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); log("schon gelesen, liegt noch auf"); return; }
         // Eine Karte, die unsere Schlüssel ablehnt, schweigt danach und wird vom Leser neu gefunden. Einmal still nachprüfen, dann in Ruhe lassen.
         boolean quiet = false;
         if (same(id, refusedId) && System.currentTimeMillis() - refusedAt < 5000 && "read".equals(m)) { if (refusedN > 1) { refusedAt = System.currentTimeMillis(); return; } quiet = true; } else refusedId = null;

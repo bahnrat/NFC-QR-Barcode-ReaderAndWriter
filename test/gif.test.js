@@ -1,0 +1,6 @@
+// VCF -> mehrere QR-Codes -> GIF schreiben; test/gif.py zerlegt es wieder und vergleicht
+const fs = require('fs'), C = require('../app/src/main/assets/core.js');
+(async () => { C.useZint(await require('../app/src/main/assets/zint.js')({ wasmBinary: fs.readFileSync(__dirname + '/../app/src/main/assets/zint.wasm') }));
+  const D = __dirname + '/../build/'; fs.mkdirSync(D, { recursive: true });
+  const mk = (name, bytes, k, n) => { const p = C.splitQR({ id: 58, mode: 0, out: 0x800, wsx: 0, wsy: 0 }, bytes, 0, n), t = Date.now(), g = C.gif(p, k, 110); fs.writeFileSync(D + name + '.gif', g); fs.writeFileSync(D + name + '.json', JSON.stringify({ n: p.length, w: Math.max(...p.map(x => x.w)) * k, frames: p.map(x => { const W = Math.max(...p.map(y => y.w)), o = (W - x.w) / 2, r = []; for (let y = 0; y < W; y++) for (let i = 0; i < W; i++) r.push(y >= o && y < o + x.h && i >= o && i < o + x.w && x.rgba[4 * ((y - o) * x.w + i - o)] < 128 ? 1 : 0); return r.join(''); }), k })); console.log(name, p.length, 'Bilder', g.length, 'Byte', Date.now() - t, 'ms'); };
+  mk('klein', C.utf8('Größe '.repeat(30)), 5, 3); mk('mittel', C.utf8('Zeile 123 äöü;'.repeat(600)), 5); const r = Uint8Array.from({ length: 40000 }, (_, i) => (i * 7919 + (i >> 3) * 31) & 255); mk('gross', r, 4); })();

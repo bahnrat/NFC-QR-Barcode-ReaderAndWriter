@@ -274,6 +274,7 @@ function buildOpts(cap) {
   if (cap & CAP.ECI) S('eci', 'Zeichensatz', ECIS);
   if (cap & CAP.FULL) C('full', 'Kanji-/Hanzi-Verdichtung auch für andere Daten', 'Kann den Code etwas kleiner machen.');
   if (cur.qr) { S('split', 'Auf mehrere Codes aufteilen (Structured Append)', [['auto', 'Automatisch, wenn der Inhalt nicht passt'], ['no', 'Nie'], ...Array.from({ length: 15 }, (_, i) => [i + 2, (i + 2) + ' Codes'])]); I('aim', 'FNC1 an zweiter Stelle: Anwendungskennung', 'text', 'leer, 00 bis 99 oder ein Buchstabe'); }
+  if (cur.qr) S('tempo', 'Tempo bei mehreren Codes (Abspielen und GIF)', [[50, 'Schnell, 0,5 Sekunden je Code'], [80, '0,8 Sekunden'], [110, 'Normal, 1,1 Sekunden'], [150, '1,5 Sekunden'], [200, '2 Sekunden'], [300, 'Langsam, 3 Sekunden']], 110);
   else if (cap & CAP.SA) { const d = h('div', { class: 'two' }); d.append(I('sai', 'Teil Nummer', 'number'), I('sac', 'von insgesamt', 'number')); b.append(d); I('said', 'Kennung der Reihe (freiwillig)'); }
   if (cap & CAP.INIT) C('init', 'Leserprogrammierung', 'Kennzeichnet den Code als Einstellbefehl für einen Scanner.');
   if (is2d(cur) || +cur.id === 20 || +cur.id === 60) C('esc', 'Steuerzeichen als \\-Folgen eingeben', 'Zum Beispiel \\G für GS, \\R für RS, \\E für EOT, \\x1B, \\u00E4.');
@@ -315,20 +316,21 @@ function showPart() {
   if (cur.qr) inf.push(`Version ${(r.cols - 17) / 4}`);
   inf.push(is2d(cur) ? `${r.cols} × ${r.rows} Module` : `${r.cols} Module breit`); if (r.eci) inf.push('ECI ' + r.eci); if (r.warn && !/ECI/.test(r.warn)) inf.push(r.warn);
   const mi = $('#mkinfo'); mi.textContent = inf.join(' · ');
-  if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); mi.textContent = [...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar'].join(' · '); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
+  if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); mi.textContent = [...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar'].join(' · '); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = $('#b-gif').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
 }
 const step = n => { pi = (pi + n + parts.length) % parts.length; showPart(); };
 $('#pg-p').onclick = () => { stopPlay(); step(-1); }; $('#pg-n').onclick = () => { stopPlay(); step(1); };
 function stopPlay() { clearInterval(playT); playT = null; $('#pg-play').textContent = 'Abspielen'; }
-$('#pg-play').onclick = () => { if (playT) return stopPlay(); playT = setInterval(() => step(1), 1100); $('#pg-play').textContent = 'Anhalten'; };
+$('#pg-play').onclick = () => { if (playT) return stopPlay(); playT = setInterval(() => step(1), (+ov('tempo') || 110) * 10); $('#pg-play').textContent = 'Anhalten'; };
 const png = c => new Promise(r => c.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/png'));
 $('#mkact').onclick = async e => {
-  const x = e.target.dataset.x; if (!x || !parts.length) return; const nm = 'Code ' + cur.n.replace(/[^\w-]+/g, ' ').trim() + (parts.length > 1 && x !== 'sheet' ? ` Teil ${pi + 1}` : '');
+  const x = e.target.dataset.x; if (!x || !parts.length) return; const nm = 'Code ' + cur.n.replace(/[^\w-]+/g, ' ').trim() + (parts.length > 1 && x !== 'sheet' && x !== 'gif' ? ` Teil ${pi + 1}` : '');
   const px = +ov('px'), fit = r => Math.max(1, Math.min(Math.round(px / 2), Math.floor(8000 / Math.max(r.w, r.h)))); // Zint liefert 2 Pixel je Modul
   try {
     if (x === 'png') save(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'share') share(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { let p = 0; const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); save(nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data); }
+    if (x === 'gif') { const big = Math.max(...parts.map(p => Math.max(p.w, p.h))); save(nm + ' Animation.gif', 'image/gif', Core.gif(parts, Math.max(1, Math.min(Math.round(px / 2), Math.floor(1600 / big))), +ov('tempo') || 110)); }
     if (x === 'sheet') { const k = 3, w = Math.max(...parts.map(p => p.w)) * k, cols = Math.min(4, Math.ceil(Math.sqrt(parts.length))), rows = Math.ceil(parts.length / cols), g = 60, c = h('canvas'); c.width = cols * (w + g) + g; c.height = rows * (w + g + 40) + g; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = '#000'; q.font = '32px sans-serif'; q.textAlign = 'center'; parts.forEach((p, i) => { const X = g + (i % cols) * (w + g), Y = g + Math.floor(i / cols) * (w + g + 40); q.drawImage(raster(p, k), X, Y); q.fillText(`${i + 1} / ${parts.length}`, X + w / 2, Y + w + 36); }); save(nm + ' Blatt.png', 'image/png', await png(c)); }
   } catch (er) { toast(er.message); }
 };
@@ -421,7 +423,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.6. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.7. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

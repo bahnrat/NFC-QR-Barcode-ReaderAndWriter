@@ -44,8 +44,6 @@ Benötigt Android 8 oder neuer.
 
 Reißt der Kontakt ab, setzt die App von selbst neu an. Hilft das nicht, das Smartphone ohne Hülle auflegen.
 
-**Ältere Geräte ohne „NFC Extended Length“:** Die App braucht diese Funktion nicht, sie überträgt auch große Inhalte in kleinen Blöcken. Andere Apps können bei großen Inhalten darauf angewiesen sein.
-
 ## Mittesten
 
 Besonders hilfreich sind Tests mit:

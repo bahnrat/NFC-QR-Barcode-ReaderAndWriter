@@ -239,6 +239,8 @@ function sel(o, val) { const s = h('select', {}, o.map(([v, t]) => h('option', {
 /* ================= Erstellen ================= */
 const CAP = { HRT: 1, ECI: 16, GS1: 32, QZ: 128, FIXED: 256, INIT: 512, FULL: 1024, SA: 4096 };
 const byId = {}; SYMS.forEach(([g, l]) => { $('#sym').append(h('optgroup', { label: g }, l.map(s => { byId[s.id] = s; s.g = g; return h('option', { value: s.id }, s.n); }))); });
+/* Einfach: nur QR-Codes, die jedes Handy versteht. Fortgeschritten: alles. */
+const SIMPLE = ['text', 'url', 'contact', 'vcf', 'wifi', 'mail', 'tel', 'sms', 'geo', 'event', 'giro'], PDF = [55, 56, 84]; let adv = false;
 let cur = null, form = null, opt = {}, prim = null, parts = [], pi = 0, playT = null, jobs = null, mkT = 0;
 const is2d = s => /^(QR|Weitere)/.test(s.g);
 /* Welche Inhalte kann ein Code? Ein typisches Beispiel je Inhalt wird wirklich erzeugt; was scheitert, steht nicht zur Wahl. */
@@ -255,11 +257,17 @@ function kindsFor(id, cap) {
   return kindCache[id] = r;
 }
 function setSym(id, kind, preset) {
-  cur = byId[id]; $('#sym').value = id; $('#symhint').textContent = cur.h || ''; const cap = Core.cap(+id), full = is2d(cur) && !cur.ex, K = $('#kind');
-  const ks = cur.gs1only ? ['gs1'] : full ? kindsFor(+id, cap) : ['text'];
+  cur = byId[id]; $('#sym').value = id; $('#symhint').textContent = adv && cur.h || ''; const cap = Core.cap(+id), full = is2d(cur) && !cur.ex, K = $('#kind');
+  let ks = cur.gs1only ? ['gs1'] : full ? kindsFor(+id, cap) : ['text']; if (!adv) ks = ks.filter(k => SIMPLE.includes(k) || cur.gs1only);
   const keep = kind || K.value; K.replaceChildren(...ks.map(k => h('option', { value: k }, FORMS[k].n))); K.value = ks.includes(keep) ? keep : ks[0]; $('#kindw').hidden = ks.length < 2;
-  buildOpts(cap); setKind(preset);
+  buildOpts(cap); if (preset === KEEP && K.value === keep) make(); else setKind(preset === KEEP ? null : preset);
 }
+const KEEP = {}; // Eingaben stehen lassen
+function setAdv(on, first) {
+  adv = !!on; $('#adv').checked = adv; $('#symw').hidden = !adv; $('#mkh').textContent = adv ? 'Code erstellen' : 'QR-Code erstellen'; $$('#mkact .adv').forEach(e => e.hidden = !adv);
+  if (!first) { if (N && N.setAdvanced) N.setAdvanced(adv); if (cur) setSym(adv ? cur.id : 58, null, +cur.id === 58 ? KEEP : null); }
+}
+$('#adv').onchange = e => setAdv(e.target.checked);
 function setKind(preset) {
   const k = $('#kind').value; form = buildForm($('#form'), k, later, preset != null ? preset : cur.data || (cur.ex && k !== 'file' ? cur.ex : null)); prim = null;
   if (cur.prim) { prim = h('input', { type: 'text', autocomplete: 'off' }); if (cur.ex && !cur.primOpt) prim.value = cur.ex; prim.oninput = later; $('#form').append(h('label', { class: 'f' }, cur.prim, prim)); }
@@ -270,11 +278,14 @@ const later = () => { clearTimeout(mkT); mkT = setTimeout(make, 180); };
 function buildOpts(cap) {
   opt = {}; const b = $('#optform'); b.replaceChildren();
   const S = (k, l, o, v) => { const e = sel(o, v); e.onchange = later; opt[k] = e; const f = h('label', { class: 'f' }, l, e); b.append(f); return f; }, C = (k, l, s, on) => { const e = h('input', { type: 'checkbox' }); e.checked = !!on; e.onchange = later; opt[k] = e; b.append(h('label', { class: 'ck' }, e, h('span', {}, l, s && h('small', {}, s)))); }, I = (k, l, t = 'text', ph) => { const e = h('input', { type: t, placeholder: ph, inputmode: t === 'number' ? 'numeric' : null }); e.oninput = later; opt[k] = e; const f = h('label', { class: 'f' }, l, e); b.append(f); return f; };
+  const px = () => S('px', 'Bildgröße (PNG)', [[4, 'Klein, 4 Pixel je Modul'], [10, 'Mittel, 10 Pixel je Modul'], [20, 'Groß, 20 Pixel je Modul'], [40, 'Druck, 40 Pixel je Modul']], 10);
+  const tempo = () => S('tempo', 'Tempo bei mehreren Codes (Abspielen und GIF)', [[50, 'Schnell, 0,5 Sekunden je Code'], [80, '0,8 Sekunden'], [110, 'Normal, 1,1 Sekunden'], [150, '1,5 Sekunden'], [200, '2 Sekunden'], [300, 'Langsam, 3 Sekunden']], 110);
+  if (!adv && cur.qr) { px(); tempo(); return; }
   (cur.f || []).forEach(([k, l, o]) => S(k, l, o));
-  if (cap & CAP.ECI) S('eci', 'Zeichensatz', ECIS);
+  if (cap & CAP.ECI) S('eci', 'Zeichensatz', ECIS, +cur.id === 58 ? 'raw' : 'auto');
   if (cap & CAP.FULL) C('full', 'Kanji-/Hanzi-Verdichtung auch für andere Daten', 'Kann den Code etwas kleiner machen.');
   if (cur.qr) { S('split', 'Auf mehrere Codes aufteilen (Structured Append)', [['auto', 'Automatisch, wenn der Inhalt nicht passt'], ['no', 'Nie'], ...Array.from({ length: 15 }, (_, i) => [i + 2, (i + 2) + ' Codes'])]); I('aim', 'FNC1 an zweiter Stelle: Anwendungskennung', 'text', 'leer, 00 bis 99 oder ein Buchstabe'); }
-  if (cur.qr) S('tempo', 'Tempo bei mehreren Codes (Abspielen und GIF)', [[50, 'Schnell, 0,5 Sekunden je Code'], [80, '0,8 Sekunden'], [110, 'Normal, 1,1 Sekunden'], [150, '1,5 Sekunden'], [200, '2 Sekunden'], [300, 'Langsam, 3 Sekunden']], 110);
+  if (cur.qr) tempo();
   else if (cap & CAP.SA) { const d = h('div', { class: 'two' }); d.append(I('sai', 'Teil Nummer', 'number'), I('sac', 'von insgesamt', 'number')); b.append(d); I('said', 'Kennung der Reihe (freiwillig)'); }
   if (cap & CAP.INIT) C('init', 'Leserprogrammierung', 'Kennzeichnet den Code als Einstellbefehl für einen Scanner.');
   if (is2d(cur) || +cur.id === 20 || +cur.id === 60) C('esc', 'Steuerzeichen als \\-Folgen eingeben', 'Zum Beispiel \\G für GS, \\R für RS, \\E für EOT, \\x1B, \\u00E4.');
@@ -282,7 +293,7 @@ function buildOpts(cap) {
   if (!(cap & CAP.FIXED)) I('height', 'Höhe in Modulbreiten (leer = nach Norm)', 'number');
   C('quiet', 'Ruhezone nach Norm', 'Der helle Rand gehört zum Code. Ohne ihn lesen viele Scanner nicht.', true);
   S('rot', 'Drehung', [[0, 'Keine'], [90, '90°'], [180, '180°'], [270, '270°']]);
-  S('px', 'Bildgröße (PNG)', [[4, 'Klein, 4 Pixel je Modul'], [10, 'Mittel, 10 Pixel je Modul'], [20, 'Groß, 20 Pixel je Modul'], [40, 'Druck, 40 Pixel je Modul']], 10);
+  px();
 }
 const ov = k => opt[k] ? (opt[k].type === 'checkbox' ? opt[k].checked : opt[k].value) : '';
 function make() {
@@ -291,22 +302,24 @@ function make() {
     const M = Core.M, k = $('#kind').value, d = form.get(), base = { id: +cur.id, mode: M.UNI, wsx: 0, wsy: 0, hrt: ov('hrt') !== false && !!ov('hrt') };
     ['o1', 'o2'].forEach(x => { if (ov(x) !== '') base[x] = +ov(x); });
     let o3 = ov('o3') !== '' ? +ov('o3') : 0; if (ov('mask') !== '') o3 += (+ov('mask') + 1) << 8; if (ov('full')) o3 += 200; if (ov('dm') !== '') o3 += +ov('dm'); if (o3) base.o3 = o3;
-    base.out = (ov('quiet') ? 0x800 : 0x1000) | (ov('init') ? 0x10 : 0); if (ov('height')) base.height = +ov('height'); base.rot = +ov('rot');
+    base.out = (!opt.quiet || ov('quiet') ? 0x800 : 0x1000) | (ov('init') ? 0x10 : 0); if (ov('height')) base.height = +ov('height'); base.rot = +ov('rot');
     if (prim && prim.value) base.primary = prim.value;
     if (ov('aim')) { const a = ov('aim').trim(); if (/^\d{1,2}$/.test(a)) base.aim = +a; else if (/^[A-Za-z]$/.test(a)) base.aim = a.charCodeAt(0) + 100; else throw new Error('Anwendungskennung: 00 bis 99 oder ein einzelner Buchstabe.'); }
-    let segs = d.segs, eci = ov('eci') || 'auto', raw = null;
+    let segs = d.segs, eci = ov('eci') || (+cur.id === 58 ? 'raw' : 'auto'), raw = null;
+    if (k === 'giro' && eci === 'auto') eci = 'raw'; // der GiroCode kündigt im Inhalt selbst UTF-8 an
+    if (eci === 'auto' && PDF.includes(+cur.id) && k !== 'file' && !segs && (d.bytes || U(d.text || '')).some(x => x > 127)) eci = '26'; // ohne Kennung raten viele Leser bei PDF417 falsch
     if (k === 'gs1' && !cur.gs1only) base.mode = M.GS1; else if (d.bytes) { raw = d.bytes; base.mode = M.DATA; if (k === 'vcf' && eci === '26') segs = [{ bytes: raw, eci: 26 }]; }
     else if (eci === 'raw' && !segs) { raw = U(d.text); base.mode = M.DATA; }
     if (ov('esc')) base.mode |= M.ESC;
     if (!segs) segs = [{ bytes: raw || U(d.text || ''), eci: /^\d+$/.test(eci) ? +eci : 0 }];
-    if (!segs.length || !segs[0].bytes.length) { $('#cv').hidden = true; msg.textContent = d.bytes ? 'Noch keine Datei gewählt.' : 'Der Code erscheint hier, sobald oben etwas eingetragen ist.'; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = true; return; }
-    const sp = ov('split');
+    if (!segs.length || !segs[0].bytes.length) { $('#cv').hidden = true; msg.textContent = d.bytes ? 'Noch keine Datei gewählt.' : 'Der Code erscheint hier, sobald oben etwas eingetragen ist.'; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = $('#mkmulti').hidden = true; return; }
+    const sp = ov('split') || (cur.qr && !adv ? 'auto' : '');
     const single = () => { jobs = [Object.assign({}, base, { segs, sa: ov('sac') > 1 ? { index: +ov('sai') || 1, count: +ov('sac'), id: ov('said') } : null })]; parts = jobs.map(j => Core.encode(j)); };
     const multi = n => { if (d.segs || k === 'gs1' || ov('aim') || ov('esc')) throw new Error('Aufteilen geht nur mit einfachem Inhalt, nicht mit Abschnitten, GS1, FNC1 oder \\-Folgen.');
       const b = segs[0].bytes, e = eci === '26' ? 26 : 0, mb = Object.assign({}, base, { mode: M.DATA }); jobs = []; const enc = Core.encode; parts = Core.splitQR(mb, b, e, n); const id = Core.xor(b); jobs = { mb, b, e, n: parts.length, id }; };
     if (sp === 'auto') { try { single(); } catch (e) { if (e.code !== 5 || d.segs || k === 'gs1') throw e; multi(0); } } else if (+sp > 1) multi(+sp); else single();
     showPart();
-  } catch (e) { parts = []; $('#cv').hidden = true; msg.className = 'mkmsg bad'; msg.textContent = e.message; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = true; }
+  } catch (e) { parts = []; $('#cv').hidden = true; msg.className = 'mkmsg bad'; msg.textContent = e.message; $('#mkinfo').textContent = ''; $('#mkact').hidden = $('#pager').hidden = $('#mkmulti').hidden = true; }
 }
 const raster = (r, k) => { const c = h('canvas'); c.width = r.w; c.height = r.h; c.getContext('2d').putImageData(new ImageData(r.rgba, r.w, r.h), 0, 0); if (k === 1) return c; const z = h('canvas'); z.width = r.w * k; z.height = r.h * k; const x = z.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0, z.width, z.height); return z; };
 function showPart() {
@@ -315,8 +328,9 @@ function showPart() {
   const qr = cur.qr || +cur.id === 97, inf = [];
   if (cur.qr) inf.push(`Version ${(r.cols - 17) / 4}`);
   inf.push(is2d(cur) ? `${r.cols} × ${r.rows} Module` : `${r.cols} Module breit`); if (r.eci) inf.push('ECI ' + r.eci); if (r.warn && !/ECI/.test(r.warn)) inf.push(r.warn);
-  const mi = $('#mkinfo'); mi.textContent = inf.join(' · ');
-  if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); mi.textContent = [...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar'].join(' · '); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = $('#b-gif').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
+  const mi = $('#mkinfo'), show = a => { mi.textContent = adv ? a.join(' · ') : a.includes('lesbar') ? 'Der Code wurde geprüft und ist lesbar.' : ''; }; show(inf);
+  $('#mkmulti').hidden = parts.length < 2; $('#mkmulti').textContent = parts.length > 1 ? `Der Inhalt ist auf ${parts.length} Codes verteilt. Diese App setzt sie wieder zusammen, viele andere lesen nur einen davon.` : '';
+  if (/QR/.test(cur.n) && !playT && !(+ov('rot'))) readImg(new ImageData(r.rgba, r.w, r.h), { formats: ['QRCode', 'MicroQRCode', 'RMQRCode'], maxNumberOfSymbols: 1 }).then(q => { if (parts[pi] !== r || !q.length) return; const m = (q[0].extra || '').match(/"DataMask":(\d)/); show([...inf, 'Fehlerkorrektur ' + q[0].ecLevel, ...(m ? ['Maske ' + m[1]] : []), 'lesbar']); }).catch(() => {}); $('#mkact').hidden = false; const m = parts.length > 1; $('#pager').hidden = $('#b-sheet').hidden = $('#b-gif').hidden = !m; $('#pg-t').textContent = `Teil ${pi + 1} von ${parts.length}`;
 }
 const step = n => { pi = (pi + n + parts.length) % parts.length; showPart(); };
 $('#pg-p').onclick = () => { stopPlay(); step(-1); }; $('#pg-n').onclick = () => { stopPlay(); step(1); };
@@ -437,7 +451,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.9. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.9.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),
@@ -449,5 +463,5 @@ $('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NF
 let zxReady = false;
 const zxLoad = ZXingWASM.prepareZXingModule({ overrides: { locateFile: p => p.endsWith('.wasm') ? 'zxing_reader.wasm' : p }, fireImmediately: true }).then(() => { zxReady = true; });
 zxLoad.catch(e => camMsg('Der Leser konnte nicht geladen werden: ' + e.message));
-const zLoad = ZintModule().then(m => { Core.useZint(m); setSym(58, 'text'); });
+const zLoad = ZintModule().then(m => { Core.useZint(m); setAdv(N && N.advanced && N.advanced(), true); setSym(58, 'text'); });
 go('scan'); Promise.all([zxLoad, zLoad]).then(() => { document.body.dataset.ready = '1'; window.onIncoming(); });

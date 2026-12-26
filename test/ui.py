@@ -7,7 +7,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',8123),H); threading.Thread(target=srv.serve_forever,daemon=True).start()
 O=ROOT+'/build/shots/'; os.makedirs(O,exist_ok=True)
-MOCK="""window.calls=[];window.Native={nfcState:()=>'on',nfc:(m,b)=>calls.push([m,b]),incoming:()=>'',buzz(){},copy(t){calls.push(['copy',t])},share(n,m,b,v){calls.push(['share',n,m,b]);return true},save(n,m,b){calls.push(['save',n,m,b])},openUri(u){calls.push(['open',u]);return true},nfcSettings(){},appSettings(){}};"""
+MOCK="""window.calls=[];window.Native={advanced:()=>true,nfcState:()=>'on',nfc:(m,b)=>calls.push([m,b]),incoming:()=>'',buzz(){},copy(t){calls.push(['copy',t])},share(n,m,b,v){calls.push(['share',n,m,b]);return true},save(n,m,b){calls.push(['save',n,m,b])},openUri(u){calls.push(['open',u]);return true},nfcSettings(){},appSettings(){}};"""
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
     for scheme in ('light','dark'):

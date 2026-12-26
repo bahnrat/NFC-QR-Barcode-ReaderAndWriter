@@ -13,5 +13,5 @@ def draw(full):
         x+=w
     for r in (6,13,20): d.arc([(58-r)*k,(51-r)*k,(58+r)*k,(51+r)*k],-90,0,fill=Y,width=int(4*k))
     return im
-draw(False).resize((432,432),Image.LANCZOS).save('res/mipmap-xxxhdpi/fg.png')
+draw(False).resize((432,432),Image.LANCZOS).save('app/src/main/res/mipmap-xxxhdpi/fg.png')
 b=draw(True).resize((432,432),Image.LANCZOS); b.save('build/icon.png')

@@ -2,7 +2,7 @@ import os; ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import os,base64,subprocess,threading,http.server,io
 from PIL import Image,ImageFilter
 from playwright.sync_api import sync_playwright
-os.chdir(ROOT+'/assets')
+os.chdir(ROOT+'/app/src/main/assets')
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,'.wasm':'application/wasm'}
     def log_message(s,*a): pass

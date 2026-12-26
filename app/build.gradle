@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Der Schlüssel liegt nicht im Repository. Fehlt er, entsteht das Release unsigniert; Debug geht immer.
+def keyFile = rootProject.file('signatur/nfcqrbarcode.jks')
+def keyPass = rootProject.file('signatur/kennwort.txt')
+
+base {
+    archivesName = 'NFC-QR-Barcode'
+}
+
+android {
+    namespace = 'io.github.bahnrat.nfcqrbarcode'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.bahnrat.nfcqrbarcode'
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 5
+        versionName = '1.4'
+        manifestPlaceholders = [appLabel: 'NFC QR Barcode']
+    }
+
+    signingConfigs {
+        if (keyFile.exists() && keyPass.exists()) {
+            release {
+                storeFile = keyFile
+                storePassword = keyPass.text.trim()
+                keyAlias = 'nfcqrbarcode'
+                keyPassword = keyPass.text.trim()
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Eigene Kennung: Die Testversion lässt sich neben der normalen App installieren
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-debug'
+            manifestPlaceholders = [appLabel: 'NFC QR Test']
+        }
+        release {
+            minifyEnabled = false
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    lint {
+        // Die App wird als APK verteilt; Play-Store-Vorgaben sollen den Bau nicht abbrechen
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}

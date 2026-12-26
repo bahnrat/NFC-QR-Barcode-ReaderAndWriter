@@ -1,7 +1,7 @@
 import os; ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import os,json,threading,http.server
 from playwright.sync_api import sync_playwright
-ka=json.load(open(ROOT+'/build/ka.json')); os.chdir(ROOT+'/assets')
+ka=json.load(open(ROOT+'/build/ka.json')); os.chdir(ROOT+'/app/src/main/assets')
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,'.wasm':'application/wasm'}
     def log_message(s,*a): pass

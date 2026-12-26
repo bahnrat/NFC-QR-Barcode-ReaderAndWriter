@@ -4,3 +4,8 @@ node_modules/
 *.jks
 *.apk
 __pycache__/
+.gradle/
+.idea/
+.kotlin/
+local.properties
+*.iml

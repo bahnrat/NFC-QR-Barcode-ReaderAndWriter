@@ -1,10 +1,10 @@
-const fs=require('fs'),C=require('../assets/core.js'),vm=require('vm');
+const fs=require('fs'),C=require('../app/src/main/assets/core.js'),vm=require('vm');
 (async()=>{
-const Zm=await require('../assets/zint.js')({wasmBinary:fs.readFileSync(__dirname+'/../assets/zint.wasm')});C.useZint(Zm);
+const Zm=await require('../app/src/main/assets/zint.js')({wasmBinary:fs.readFileSync(__dirname+'/../app/src/main/assets/zint.wasm')});C.useZint(Zm);
 const ctx={...globalThis,ImageData:class{constructor(d,w,h){this.data=d;this.width=w;this.height=h}},TextDecoder,TextEncoder,WebAssembly,URL,console,Blob,Uint8Array,Uint8ClampedArray,document:{currentScript:{src:'x'}}};
 globalThis.ImageData=ctx.ImageData;globalThis.document=undefined;
-(0,eval)(fs.readFileSync(__dirname+'/../assets/zxing.js','utf8')+';globalThis.ZX=ZXingWASM');
-ZX.prepareZXingModule({overrides:{wasmBinary:fs.readFileSync(__dirname+'/../assets/zxing_reader.wasm').buffer}});
+(0,eval)(fs.readFileSync(__dirname+'/../app/src/main/assets/zxing.js','utf8')+';globalThis.ZX=ZXingWASM');
+ZX.prepareZXingModule({overrides:{wasmBinary:fs.readFileSync(__dirname+'/../app/src/main/assets/zxing_reader.wasm').buffer}});
 const read=(r,o={})=>ZX.readBarcodes(new ImageData(r.rgba,r.w,r.h),{textMode:'Plain',...o});
 let ok=0,bad=0;const chk=(n,c,x='')=>{c?ok++:(bad++,console.log('FEHLER',n,x))};
 console.log('zint',C.zver());

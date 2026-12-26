@@ -1,7 +1,7 @@
 import os; ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import asyncio,sys,os,base64,json,http.server,threading,functools
 from playwright.sync_api import sync_playwright
-os.chdir(ROOT+'/assets')
+os.chdir(ROOT+'/app/src/main/assets')
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,'.wasm':'application/wasm'}
     def log_message(s,*a): pass
@@ -27,7 +27,7 @@ with sync_playwright() as p:
             with pg.expect_file_chooser() as f: pg.click('#form button')
             f.value.set_files('/tmp/g.vcf'); pg.wait_for_timeout(1500); pg.locator('#paper').scroll_into_view_if_needed(); pg.screenshot(path=O+'3vcf.png'); print('VCF Teile',pg.inner_text('#pg-t'),pg.inner_text('#mkinfo'))
             # Blatt speichern und als Bild wieder einlesen
-            pg.click('#b-sheet'); pg.wait_for_timeout(1500); s=pg.evaluate("calls.filter(c=>c[0]=='save').pop()"); open('/tmp/blatt.png','wb').write(base64.b64decode(s[3]))
+            pg.click("#b-sheet"); [pg.wait_for_timeout(250) for _ in range(80) if not pg.evaluate("calls.some(c=>c[0]=='save')")]; s=pg.evaluate("calls.filter(c=>c[0]=='save').pop()"); open('/tmp/blatt.png','wb').write(base64.b64decode(s[3]))
             for x in ('svg','eps','png','share'):
                 pg.click(f'#mkact [data-x={x}]'); pg.wait_for_timeout(400); s=pg.evaluate("calls.filter(c=>c[0]!='nfc').pop()"); d=base64.b64decode(s[3]); print(x,s[1],len(d),d[:12])
             pg.locator('#opts summary').click(); pg.wait_for_timeout(200); pg.locator('#opts').scroll_into_view_if_needed(); pg.evaluate("document.querySelector('main').scrollTop=1200"); pg.screenshot(path=O+'4opts.png')

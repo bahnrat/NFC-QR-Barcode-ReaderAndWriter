@@ -1,6 +1,6 @@
 // Prüft Fahrkarten: echte Beispielcodes aus dosipas-ts und selbst gebaute Tickets, alles einmal als Aztec erzeugt und wieder gelesen
 import fs from 'fs'; import zlib from 'zlib'; import { createRequire } from 'module'; import path from 'path';
-const D = process.argv[2], rq = createRequire(import.meta.url), A = new URL('../assets/', import.meta.url).pathname;
+const D = process.argv[2], rq = createRequire(import.meta.url), A = new URL('../app/src/main/assets/', import.meta.url).pathname;
 globalThis.Core = rq(A + 'core.js'); const C = globalThis.Core; C.useZint(await rq(A + 'zint.js')({ wasmBinary: fs.readFileSync(A + 'zint.wasm') }));
 globalThis.window = globalThis; (0, eval)(fs.readFileSync(A + 'uic.js', 'utf8') + ';globalThis.Uic=Uic'); (0, eval)(fs.readFileSync(A + 'stations.js', 'utf8'));
 globalThis.ImageData = class { constructor(d, w, h) { this.data = d; this.width = w; this.height = h; } }; (0, eval)(fs.readFileSync(A + 'zxing.js', 'utf8') + ';globalThis.ZX=ZXingWASM'); ZX.prepareZXingModule({ overrides: { wasmBinary: fs.readFileSync(A + 'zxing_reader.wasm').buffer } });

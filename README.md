@@ -51,31 +51,43 @@ Fehler bitte über **Issues** melden.
 
 ## Bauen
 
-Unter Ubuntu oder Debian, ohne Gradle:
+### Mit Android Studio
+
+1. Android Studio ab Version Otter 3 (2025.2.3), **File > Open** und den Projektordner wählen.
+2. Die Gradle-Synchronisierung abwarten. Fehlende SDK-Teile bietet Android Studio zum Nachladen an.
+3. Handy per USB verbinden (USB-Debugging an) und auf **Run** klicken.
+
+Die Debug-Version heißt auf dem Handy „NFC QR Test“ und lässt sich neben der normalen App installieren.
+
+Für ein signiertes Release gehören `nfcqrbarcode.jks` und `kennwort.txt` in den Ordner `signatur/`. Er steht in `.gitignore` und gehört nicht ins Repository. Ohne Schlüssel entsteht eine unsignierte APK.
+
+### Ohne Android Studio (Ubuntu oder Debian)
 
     sudo apt install default-jdk libandroid-23-java aapt apksigner zipalign dalvik-exchange zip
     sh build.sh
 
-Das ergibt `build/NFC-QR-Barcode.apk`. Beim ersten Mal entsteht in `signatur/` ein eigener Signaturschlüssel. Der Ordner steht in `.gitignore` und gehört nicht ins Repository. Eine selbst gebaute APK lässt sich nicht über eine anders signierte installieren.
+Das ergibt `build/NFC-QR-Barcode.apk`. Fehlt der Ordner `signatur/`, legt das Skript einen eigenen Schlüssel an. Eine so gebaute APK lässt sich nicht über eine anders signierte installieren.
+
+### Bibliotheken
 
 Nur nach Änderungen an den Bibliotheken:
 
     sh native/build.sh          # Zint, braucht das Paket emscripten
-    cd native/ticket && npm install dosipas-ts esbuild && npx esbuild entry.js --bundle --minify --format=iife --global-name=Uic --target=chrome90 --outfile=../../assets/uic.js
+    cd native/ticket && npm install dosipas-ts esbuild && npx esbuild entry.js --bundle --minify --format=iife --global-name=Uic --target=chrome90 --outfile=../../app/src/main/assets/uic.js
 
 ## Prüfen
 
     node test/core.test.js      # Codes erzeugen und zurücklesen
     sh test/ka.sh               # nachgebildete Chipkarte
-    mkdir -p build/sim && javac -encoding UTF-8 -d build/sim src/io/github/bahnrat/nfcqrbarcode/TagIo.java test/sim/Sim.java && java -cp build/sim Sim
+    mkdir -p build/sim && javac -encoding UTF-8 -d build/sim app/src/main/java/io/github/bahnrat/nfcqrbarcode/TagIo.java test/sim/Sim.java && java -cp build/sim Sim
     node test/ticket.test.mjs PFAD/ZU/node_modules/dosipas-ts
 
 Die Python-Dateien in `test/` prüfen die Oberfläche und brauchen Playwright und Google Chrome. `test/kaui.py` setzt `test/ka.sh` voraus, `test/cam.py` setzt `test/ui.py` und ffmpeg voraus.
 
 ## Aufbau
 
-- `src/`: Android-Hülle in Java. `TagIo.java` liest und schreibt Chips, `KaCard.java` liest eTicket-Karten.
-- `assets/`: Oberfläche und Bibliotheken (WebAssembly)
+- `app/src/main/java/`: Android-Hülle in Java. `TagIo.java` liest und schreibt Chips, `KaCard.java` liest eTicket-Karten.
+- `app/src/main/assets/`: Oberfläche und Bibliotheken (WebAssembly)
 - `native/`: Quellen von Zint und des Ticket-Decoders
 - `lizenzen/`: Hinweise zu den verwendeten Bestandteilen
 

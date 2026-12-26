@@ -337,19 +337,22 @@ $('#mkact').onclick = async e => {
 function toMake(text) { go('make'); const k = /^BEGIN:VCARD/i.test(text) ? 'vcf' : 'text'; setSym(58, k, k === 'vcf' ? { name: 'Kontakt.vcf', bytes: U(text) } : text); }
 
 /* ================= NFC ================= */
-let nmode = 'read', recs = [], armed = false, nres = null, prog = null, nerr = '', lockOk = false, done = null, needFmt = false, mayFormat = false;
+let nmode = 'read', recs = [], armed = false, nres = null, prog = null, nerr = '', lockOk = false, done = null, needFmt = false, mayFormat = false, ninfo = '', againT = null;
 const CHIPS = [['NTAG213', 142], ['ICODE SLIX2', 308], ['NTAG215', 492], ['NTAG216', 868], ['NTAG I2C 2k', 1868], ['ST25DV16K', 2036], ['DESFire 4K', 4094], ['DESFire 8K', 7676], ['ST25DV64K', 8180]];
 const wave = () => { const d = h('div'); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>'; return d.firstChild; };
 function nfcStatus() { const s = N ? N.nfcState() : 'none', o = $('#nfcoff'); o.hidden = s === 'on'; o.replaceChildren(s === 'off' ? 'NFC ist ausgeschaltet.' : 'Dieses Gerät meldet kein NFC. In einem gesicherten Bereich wie Samsungs Secure Folder kann NFC gesperrt sein.', s === 'off' ? h('div', { class: 'row' }, h('button', { onclick: () => N.nfcSettings() }, 'NFC-Einstellungen')) : ''); return s; }
 $$('.seg button').forEach(b => b.onclick = () => { nerr = ''; nres = null; done = null; armed = false; lockOk = false; needFmt = false; mayFormat = false; nfcMode(b.dataset.m); });
-function nfcMode(m) { nmode = m; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
+function nfcMode(m) { nmode = m; clearTimeout(againT); ninfo = ''; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
 function arm() { if (!N) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc(mayFormat ? 'format' : 'write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('off', ''); }
 const ndef = () => Core.buildNdef(recs.map(r => r.rec));
 window.onNfc = e => {
   if (e.ev === 'prog') { prog = e; const p = $('#nprog'); if (p) { p.max = e.total; p.value = e.done; $('#nprogt').textContent = `${kb(e.done)} von ${kb(e.total)}`; } else drawNfc(); return; }
-  if (e.ev === 'again') { prog = null; nerr = 'Moment, dieser Chip wird über Android gelesen. Falls sich nichts tut, kurz abheben und noch einmal anlegen.'; return drawNfc(); }
-  if (e.ev === 'begin') { nerr = ''; prog = { done: 0, total: 1 }; return drawNfc(); }
-  prog = null; if (N) N.buzz();
+  clearTimeout(againT);
+  if (e.ev === 'again') { // der Leser schaltet um; nur melden, wenn danach nichts kommt
+    againT = setTimeout(() => { prog = null; ninfo = 'Karte bitte kurz abheben und noch einmal anlegen.'; drawNfc(); }, 2500); return;
+  }
+  if (e.ev === 'begin') { nerr = ''; ninfo = ''; prog = { done: 0, total: 1 }; return drawNfc(); }
+  prog = null; ninfo = ''; if (N) N.buzz();
   if (e.needFormat) { needFmt = true; armed = false; arm(); nerr = ''; return drawNfc(); }
   if (e.err) { nerr = e.err; return drawNfc(); }
   nerr = '';
@@ -359,7 +362,7 @@ window.onNfc = e => {
 };
 const tapBox = (t, s) => h('div', { class: 'tap live' }, wave(), h('h2', {}, t), prog ? h('div', {}, h('progress', { id: 'nprog', max: prog.total, value: prog.done }), h('div', { class: 'meta', id: 'nprogt' }, 'Verbunden, Handy ruhig halten …')) : h('p', { class: 'hint' }, s));
 function drawNfc() {
-  const B = $('#nfcbody'), k = []; if (nerr) k.push(h('p', { class: 'err', role: 'alert' }, nerr));
+  const B = $('#nfcbody'), k = []; if (nerr) k.push(h('p', { class: 'err', role: 'alert' }, nerr)); if (ninfo) k.push(h('p', { class: 'note', role: 'status' }, ninfo));
   if (nmode === 'read') { k.push(tapBox('Chip oder Fahrkarte an die Rückseite halten', 'Große Inhalte brauchen ein paar Sekunden. Das Handy so lange aufgelegt lassen.')); if (nres) k.push(...tagCards(nres)); }
   if (nmode === 'write') {
     if (done) k.push(h('div', { class: 'res' }, h('h2', { class: 'ok' }, done.unverified ? 'Geschrieben' : 'Geschrieben und gegengelesen'), h('p', {}, `${kb(done.written)} auf ${done.type}${done.cap > 0 ? ` (Platz für ${kb(done.cap)})` : ''}.${done.formattedNow ? ' Der Chip wurde dabei eingerichtet.' : ''}`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { done = null; armed = true; arm(); drawNfc(); } }, 'Nächsten Chip beschreiben'), h('button', { onclick: () => { done = null; recs = []; drawNfc(); } }, 'Neuer Inhalt'))));
@@ -425,7 +428,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.7.1. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'NFC-QR-Barcode-ReaderAndWriter'), h('p', {}, 'Version 1.7.2. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“, NFC nur auf der Seite „NFC“.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

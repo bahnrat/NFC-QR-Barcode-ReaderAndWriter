@@ -34,7 +34,7 @@ Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.
 Benötigt Android 8 oder neuer.
 
 1. Die APK oben auf dieser Seite herunterladen oder selbst bauen (siehe unten).
-2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Android oder Play Protect kann dabei warnen, weil die App nicht aus dem Play Store kommt.
+2. Datei auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. Bei aktiver Internetverbindung kann die App durch "Google Play Protect" auf schädliche Inhalte geprüft werden. Ist das nicht gewünscht, dann die App nicht installieren, oder bei inaktiver Internetverbindung installieren.
 3. In gesicherten Bereichen wie Samsungs Secure Folder kann NFC gesperrt sein. Auf einem Samsung-Handy hat es dort im Test funktioniert. Falls nicht, die App im normalen Bereich installieren.
 
 ## Karten und Chips richtig auflegen

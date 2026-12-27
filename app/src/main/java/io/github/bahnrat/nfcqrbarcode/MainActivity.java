@@ -151,7 +151,12 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
-        /** Einzige gespeicherte Einstellung: der Expertenmodus. */
+        private final Vault vault = new Vault(MainActivity.this);
+        @JavascriptInterface public int pwMode() { return vault.mode(); }
+        @JavascriptInterface public void setPwMode(int m) { vault.mode(m); }
+        @JavascriptInterface public boolean pwSave(String pw) { return vault.save(pw); }
+        @JavascriptInterface public String pwLoad() { return vault.load(); }
+        /** Gespeicherte Einstellung: der Expertenmodus. */
         @JavascriptInterface public boolean advanced() { return getPreferences(MODE_PRIVATE).getBoolean("fortgeschritten", false); }
         @JavascriptInterface public void setAdvanced(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("fortgeschritten", on).apply(); }
         @JavascriptInterface public String nfcState() { return nfc.state(); }

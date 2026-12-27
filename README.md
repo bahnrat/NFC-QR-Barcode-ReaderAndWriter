@@ -12,7 +12,7 @@ Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.
 
 <img src="bilder/erstellen.png" width="230" alt="Code erstellen"> <img src="bilder/nfc.png" width="230" alt="NFC-Chip gelesen"> <img src="bilder/chipkarte.png" width="230" alt="Nachgebildete Chipkarte gelesen">
 
-> **Teststand:** Die App ist neu. NFC-Lesen und QR-Scannen liefen bereits auf einem echten Handy, vieles andere bisher nur am PC. Rückmeldungen sind willkommen.
+
 
 ## Was sie kann
 
@@ -22,7 +22,8 @@ Vorabversion für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.
 - **Mehrteilige QR-Codes (Structured Append):** Diese App sammelt die Teile nacheinander, auch aus einer Animation. Die App „QRQR“ von arara liest sie ebenfalls, braucht aber alle Teile gleichzeitig im Bild. Dafür gibt es „Alle auf ein Blatt“. Viele andere Apps lesen nur einen der Codes, und melden nicht, dass etwas fehlt.
 - **NFC:** Lesen, Schreiben mit Gegenlesen, Kopieren und Sperren. Große Inhalte wie Kontakte mit Foto liest sie blockweise direkt vom Chip (Typ 2, 4 und 5).
 - **Fahrkarten:** Barcodes nach UIC 918.3 und 918.9, auch dynamische, sowie eTicket-Chipkarten nach VDV-KA.
-> **Teststand:** Auf Smartphone (Samsung S24 Ultra) getestet sind NFC-Lesen (unter anderem DESFire und MIFARE Classic), QR-Scannen und mehrteilige QR-Codes, auch als animiertes GIF. NFC-Schreiben und echte Fahrkarten liefen bisher nur am PC. Rückmeldungen sind willkommen.
+> **Teststand:** Auf einem Samsung S24 Ultra getestet sind NFC-Lesen und -Schreiben (unter anderem NTAG216, DESFire und MIFARE Classic), QR-Scannen und mehrteilige QR-Codes, auch als animiertes GIF. Echte Fahrkarten liefen bisher nur am PC. Rückmeldungen sind willkommen.
+
 ## Was sie nicht kann
 
 - **Echtheit prüfen:** Fahrkarten werden nur angezeigt. Unterschrift und Gültigkeit prüft die App nicht.

@@ -237,7 +237,7 @@ function editCard(text) {
   };
   /* Originalzeilen zum Eintrag: Bleibt er unverändert, werden sie genau so zurückgeschrieben */
   const put = (list, x, o) => { const r = c.raw[x.ri], head = r.line.slice(0, r.line.length - r.val.length);
-    if (v3) o.src = { sig: vSig(o), kind: vKind(o), at: c.raw.filter((q, i) => i < x.ri && x.group && q.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(q.name)).length, head: r.line.endsWith(r.val) && !/ENCODING|VALUE=/i.test(head) ? head : '', parts: x.parts ? x.parts.length : 0, lines: c.raw.filter((r, i) => i === x.ri || (x.group && r.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(r.name))).map(r => r.line) }; list.push(o); };
+    if (v3) o.src = { sig: vSig(o), kind: vKind(o), at: c.raw.filter((q, i) => i < x.ri && x.group && q.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(q.name)).length, head: !r.line.endsWith(r.val) || /ENCODING/i.test(head) ? '' : x.name === 'TEL' && /^tel:/i.test(r.val) ? head + r.val.slice(0, 4) : head, parts: x.parts ? x.parts.length : 0, lines: c.raw.filter((r, i) => i === x.ri || (x.group && r.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(r.name))).map(r => r.line) }; list.push(o); };
   for (const x of c.f) {
     const p = x.parts, once = !used.has(x.name); let ok = true;
     if (x.name === 'N' && once) Object.assign(T, { last: p[0], first: p[1], mid: p[2], title: p[3], suf: p[4] });

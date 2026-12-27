@@ -228,6 +228,7 @@ function classify(t) {
   if (/^WIFI:/i.test(s)) return { kind: 'wifi', label: 'WLAN-Zugang', ssid: f('WIFI:', 'S'), pass: f('WIFI:', 'P'), sec: f('WIFI:', 'T') || 'offen' };
   if (/^otpauth(-migration)?:/i.test(s)) return { kind: 'otp', label: 'Einmalkennwort (TOTP/HOTP), geheim halten' };
   if (/^BCD\r?\n00[12]\r?\n/.test(s)) { const l = s.split(/\r?\n/); return { kind: 'giro', label: 'SEPA-Überweisung (GiroCode)', rows: [['Empfänger', l[5]], ['IBAN', l[6]], ['Betrag', l[7]], ['Zweck', l[10] || l[9]]] }; }
+  if (/^-----BEGIN PGP MESSAGE-----/.test(s)) return { kind: 'pgp', label: 'Verschlüsselte Nachricht' };
   if (/^https?:\/\/\S+$/i.test(s)) return { kind: 'url', label: 'Internetadresse' };
   if (/^(mailto:|MATMSG:)/i.test(s)) return { kind: 'uri', label: 'E-Mail' };
   if (/^tel:/i.test(s)) return { kind: 'uri', label: 'Telefonnummer' };

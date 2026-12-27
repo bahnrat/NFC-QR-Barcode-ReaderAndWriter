@@ -6,8 +6,8 @@ class H(http.server.SimpleHTTPRequestHandler):
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,'.wasm':'application/wasm'}
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',8127),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); bad=0
-def chk(n,ok):
-    global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n)
+def chk(n,ok,x=''):
+    global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.M=[];window.Native={nfcState:()=>'on',nfc(m){M.push(m)},incoming:()=>'',buzz(){},copy(){},nfcLog:()=>'NFC QR Barcode 1.9.1, Android 16\\n    0.10 s  App vorn\\n    0.42 s  Karte gefunden, Betriebsart read: IsoDep NfcA MifareClassic SAK 28 ATQA 0400'}"); pg.goto('http://127.0.0.1:8127/index.html'); pg.wait_for_selector('body[data-ready]')

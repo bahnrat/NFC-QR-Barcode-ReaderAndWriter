@@ -32,6 +32,12 @@ public class NfcSim {
         }
         return m;
     }
+    /** NTAG216 mit Inhalt; lock: cc, bits, kennwort, teil */
+    static Tag ntag(int id, String lock, byte[] msg) {
+        Tag t = tag(id, true, false, "NfcA", "MifareUltralight", "Ndef"); byte[] m = t.mem = new byte[231 * 4]; t.lock = lock;
+        m[12] = (byte) 0xE1; m[13] = 0x10; m[14] = 0x6D; m[227 * 4 + 3] = (byte) (lock.equals("kennwort") ? 4 : 0xFF); if (lock.equals("cc")) m[15] = 0x0F; if (lock.equals("bits")) { m[10] = (byte) 0xF8; m[11] = (byte) 0xFF; }
+        m[16] = 3; m[17] = (byte) msg.length; System.arraycopy(msg, 0, m, 18, msg.length); m[18 + msg.length] = (byte) 0xFE; return t;
+    }
     static void ui(Runnable r) throws Exception { a.runOnUiThread(r); Thread.sleep(30); }
     static int count(String e) { int c = 0; synchronized (ev) { for (JSONObject o : ev) if (e.equals(o.opt("ev"))) c++; } return c; }
     static Object last(String k) { synchronized (ev) { for (int i = ev.size() - 1; i >= 0; i--) if ("tag".equals(ev.get(i).opt("ev"))) return ev.get(i).opt(k); } return null; }
@@ -75,6 +81,26 @@ public class NfcSim {
         ui(new Runnable() { public void run() { n.set("idle", null); } }); Thread.sleep(1500); chk("Karte bleibt nach dem Schreiben liegen", count("tag") == 1);
         Tag leer = tag(0x33, false, true, "NfcA", "MifareClassic", "NdefFormatable");
         mode("format"); put(leer, 1500); chk("leerer Chip nach Zustimmung eingerichtet", leer.formats == 1 && last("written") != null);
+        byte[] alt = {(byte) 0xD1, 1, 2, 0x54, 0, 65}; String[] art = {"cc", "bits", "kennwort", "fremd"};
+        for (String l : art) {
+            Tag g = ntag(0x70 + l.length(), l, alt); byte[] vor = g.mem.clone();
+            mode("read"); put(g, 1500); chk("gesperrt (" + l + "): lesen", count("tag") == 1 && b64(alt).equals(last("ndef")) && Boolean.valueOf(!l.equals("fremd")).equals(last("ro")) && (last("pw") != null) == l.equals("kennwort") && (last("unsure") != null) == l.equals("fremd"));
+            mode("write"); put(g, 12000); chk("gesperrt (" + l + "): Meldung statt Endlosschleife", count("tag") == 1 && count("retry") <= 1 && NfcAdapter.discoveries <= (l.equals("fremd") ? 3 : 1) && Boolean.TRUE.equals(last("locked")) && String.valueOf(last("err")).contains("unverändert") && Arrays.equals(vor, g.mem));
+        }
+        for (final String l : new String[]{"kennwort", "bits", "", "fremd"}) { // Android liest zuerst und übergibt, die Karte bleibt liegen
+            final Tag g = ntag(0x60 + l.length(), l, alt); final byte[] in = alt; mode("read"); ui(new Runnable() { public void run() { n.resume(false); n.handed(g, in); n.resume(true); } }); put(g, 1300);
+            JSONObject o = null; synchronized (ev) { for (JSONObject x2 : ev) if ("more".equals(x2.opt("ev"))) o = x2; }
+            chk("übergebener NTAG (" + (l.isEmpty() ? "frei" : l) + "): Angaben nachgereicht", count("tag") == 1 && count("more") == 1 && last("err") == null && Boolean.valueOf(l.equals("kennwort")).equals(o.opt("pw")) && Boolean.valueOf(l.equals("kennwort") || l.equals("bits")).equals(o.opt("ro")) && Boolean.valueOf(l.equals("fremd")).equals(o.opt("unsure")));
+        }
+        Tag teil = ntag(0x7A, "teil", alt), frei = ntag(0x7B, "", alt); final byte[] lang = rnd(200);
+        mode("idle"); ui(new Runnable() { public void run() { n.set("write", lang); } }); put(teil, 8000); chk("teilweise gesperrt", count("tag") == 1 && Boolean.TRUE.equals(last("locked")) && String.valueOf(last("err")).contains("nicht mehr vollständig"));
+        mode("read"); put(frei, 1200); chk("freier NTAG216: Schreibschutz nein", Boolean.FALSE.equals(last("ro")) && last("unsure") == null);
+        mode("write"); frei.drops = 1; put(frei, 3000); chk("Wackler beim Schreiben: setzt neu an und schafft es", count("tag") == 1 && count("retry") == 1 && Integer.valueOf(5).equals(last("written")));
+        Thread.sleep(3000); chk("schreibt danach nicht von selbst weiter", count("tag") == 1);
+        Tag cl = tag(0x7C, true, false, "NfcA", "MifareClassic", "Ndef"); cl.mem = card(16, m1); cl.lock = "rechte";
+        mode("write"); put(cl, 12000); chk("Classic mit gesperrten Rechten", count("tag") == 1 && NfcAdapter.discoveries <= 4 && String.valueOf(last("err")).contains("nicht angenommen"));
+        Tag kaputt = ntag(0x7D, "", rnd(100)); kaputt.noRead = 1;
+        mode("read"); put(kaputt, 14000); chk("nie lesbar: ein Fehler, kein Flackern", count("tag") == 1 && count("begin") <= 5); kaputt.noRead = 0; kaputt.dropped = true; Thread.sleep(4000); A.lift(); A.place(kaputt); Thread.sleep(1500); chk("danach doch noch gelesen", last("ndef") != null && last("err") == null);
         System.out.println(bad == 0 ? "ALLE OK" : "FEHLER " + bad); System.exit(bad);
     }
 }

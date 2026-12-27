@@ -438,6 +438,7 @@ let reading = false; // Leser arbeitet gerade, nicht neu einstellen
 function arm() { if (!N || reading) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc(mayFormat ? 'format' : 'write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('idle', ''); }
 const ndef = () => Core.buildNdef(recs.map(r => r.rec));
 window.onNfc = e => {
+  if (e.ev === 'more') { if (nres && nres.uid === e.uid) { for (const k of ['type', 'cap', 'ro', 'pw', 'unsure']) nres[k] = e[k]; if (page === 'nfc' && nmode === 'read') drawNfc(); } return; } // Angaben zum schon gelesenen Chip
   if (page !== 'nfc') { // Karte beim Scannen angelegt: gleich hier lesen
     if (e.mode !== 'read' && e.ev !== 'prog' || page === 'make') return; if (dlg.open) closeDlg(); nres = null; done = null; armed = false; lockOk = false; needFmt = false; mayFormat = false; nmode = 'read'; reading = true; go('nfc'); reading = false;
   }
@@ -448,12 +449,12 @@ window.onNfc = e => {
   }
   if (e.ev === 'retry') { // Kontakt abgerissen, der Leser setzt von selbst neu an
     prog = { done: 0, total: 1 }; ninfo = 'Kontakt kurz abgerissen, die App setzt neu an. Handy bitte ruhig liegen lassen.'; drawNfc();
-    againT = setTimeout(() => { prog = null; ninfo = ''; nerr = e.err; drawNfc(); }, 3000); return;
+    againT = setTimeout(() => { prog = null; ninfo = ''; nerr = e.err; if (e.mode !== 'read') { armed = false; mayFormat = false; arm(); } drawNfc(); }, 3000); return;
   }
   if (e.ev === 'begin') { nerr = ''; ninfo = ''; prog = { done: 0, total: 1 }; return drawNfc(); }
   prog = null; ninfo = ''; if (N) N.buzz();
   if (e.needFormat) { needFmt = true; armed = false; arm(); nerr = ''; return drawNfc(); }
-  if (e.err) { nerr = e.err; return drawNfc(); }
+  if (e.err) { nerr = e.err; if (e.mode !== 'read') { armed = false; mayFormat = false; lockOk = false; arm(); } return drawNfc(); } // nie von selbst weiterschreiben
   nerr = '';
   if (e.mode === 'read') { nres = e; try { e.bytes = Core.b64dec(e.ndef || ''); e.recs = e.bytes.length ? Core.parseNdef(e.bytes) : []; if (e.recs.length === 1 && e.recs[0].tnf === 0) e.recs = []; } catch (x) { e.recs = []; nerr = x.message; } }
   else { done = e; armed = false; mayFormat = false; lockOk = false; arm(); }
@@ -495,7 +496,7 @@ function tagCards(e) {
   if (e.ka) { try { c.push(...kaCards(e)); } catch (x) { c.push(h('p', { class: 'err' }, 'Die Fahrkarte ist erkannt, lässt sich aber nicht deuten: ' + x.message)); } }
   if (!c.length && !nerr) c.push(h('p', {}, e.formatted ? 'Der Chip ist leer.' : 'Auf dem Chip sind keine NDEF-Daten.' + (/MifareClassic|IsoDep/.test(e.techs) ? ' Das ist bei Firmen-, Zutritts- und Kantinenkarten normal. Solche Karten bitte nicht beschreiben.' : e.raw || e.canFormat ? ' Er lässt sich beim Schreiben einrichten.' : '')));
   const used = e.bytes ? e.bytes.length : 0;
-  c.push(h('article', { class: 'res' }, h('h2', {}, 'Chip'), h('table', {}, [['Art', e.type], ['Seriennummer', e.uid], ['Speicher', e.cap > 0 ? `${used} von ${e.cap} Byte belegt` : ''], ['Schreibschutz', e.formatted && e.ro != null ? (e.ro ? 'ja' : 'nein') : ''], ['Techniken', e.techs]].filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))),
+  c.push(h('article', { class: 'res' }, h('h2', {}, 'Chip'), h('table', {}, [['Art', e.type], ['Seriennummer', e.uid], ['Speicher', e.cap > 0 ? `${used} von ${e.cap} Byte belegt` : ''], ['Schreibschutz', e.formatted && e.ro != null ? (e.pw ? 'ja, mit Kennwort' : e.ro ? 'ja' : e.unsure ? 'nicht erkennbar' : 'nein') : ''], ['Techniken', e.techs]].filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))),
     e.recs.length ? h('div', { class: 'row' }, h('button', { onclick: () => { recs = e.recs.map(r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; }); nres = null; nfcMode('write'); } }, 'Inhalt auf anderen Chip kopieren')) : ''));
   return c;
 }
@@ -529,7 +530,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.5. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.6. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

@@ -20,6 +20,19 @@ public abstract class TagIo {
     /** Fehler mit verständlicher Meldung, den ein erneuter Versuch nicht behebt. */
     public static class TagException extends IOException { public TagException(String m) { super(m); } }
 
+    /** Der Chip lässt sich lesen, nimmt aber keine Daten an. */
+    public static class Locked extends TagException {
+        public Locked(boolean started) { super("Dieser Chip ist gesperrt. Er lässt sich lesen, aber nicht beschreiben, weil er schreibgeschützt oder mit einem Kennwort gesichert ist. " + (started ? "Ein Teil wurde schon geschrieben, der bisherige Inhalt ist möglicherweise nicht mehr vollständig." : "Der bisherige Inhalt ist unverändert.")); }
+    }
+    public static class Password extends Locked {
+        public Password() { super(false); }
+        @Override public String getMessage() { return "Dieser Chip ist mit einem Kennwort gegen Beschreiben geschützt. Lesen geht, schreiben nicht. Der bisherige Inhalt ist unverändert. Aufheben lässt sich der Schutz mit der App, mit der er eingerichtet wurde."; }
+    }
+    /** Kennwortschutz, soweit der Chip ihn verrät: 1 ja, 0 nein, -1 nicht erkennbar. Erst nach dem Lesen aufrufen, eine Ablehnung kann die Verbindung kosten. */
+    public int password() throws IOException { return 0; }
+    /** Stelle, an der gerade geschrieben wird, -1 sonst. Bricht es immer an derselben Stelle ab, ist es kein Wackelkontakt. */
+    public int storing = -1; public boolean stored = false;
+
     protected final Link link;
     protected Progress progress = new Progress() { public void at(int d, int t) { } };
     public int capacity = -1;      // größte NDEF-Nachricht in Byte
@@ -39,7 +52,7 @@ public abstract class TagIo {
     static byte[] b(int... v) { byte[] r = new byte[v.length]; for (int i = 0; i < v.length; i++) r[i] = (byte) v[i]; return r; }
     static byte[] cat(byte[] a, byte[] c) { byte[] r = Arrays.copyOf(a, a.length + c.length); System.arraycopy(c, 0, r, a.length, c.length); return r; }
     protected void need(int n) throws TagException {
-        if (!writable) throw new TagException("Der Chip ist schreibgeschützt.");
+        if (!writable) throw new Locked(false);
         if (n > capacity) throw new TagException("Der Inhalt ist zu groß: " + n + " Byte, auf den Chip passen " + capacity + " Byte.");
     }
 
@@ -121,15 +134,20 @@ public abstract class TagIo {
             int hdrEnd = ((n < 255 ? lenAt : l3) / un + 1) * un;
             for (int i = first; i < last; i += un) {
                 if (reserved(i, un)) continue;
-                store(i, Arrays.copyOfRange(img, i - first, i - first + un));
+                keep(i, Arrays.copyOfRange(img, i - first, i - first + un));
                 progress.at(i - first, last - first);
             }
             for (int i = hdrEnd - un; i >= first; i -= un) {
                 if (i + un <= lenAt || reserved(i, un)) continue;
                 if (Arrays.equals(Arrays.copyOfRange(img, i - first, i - first + un), Arrays.copyOfRange(fin, i - first, i - first + un))) continue;
-                store(i, Arrays.copyOfRange(fin, i - first, i - first + un));
+                keep(i, Arrays.copyOfRange(fin, i - first, i - first + un));
             }
             progress.at(1, 1); formatted = true; clear();
+        }
+        private void keep(int i, byte[] d) throws IOException {
+            storing = i;
+            try { store(i, d); } catch (Locked e) { throw new Locked(stored); }
+            stored = true; storing = -1;
         }
         private boolean reserved(int i, int un) { for (int k = i; k < i + un; k++) if (k >= skip.length || !skip[k]) return false; return true; }
     }
@@ -150,11 +168,13 @@ public abstract class TagIo {
             area = u(r[2]) * 8;
             if (i2c2k) area = Math.max(area, 1872);
             writable = (r[3] & 0x0F) == 0;
+            // Feste Sperrbits in Seite 2: Byte 2 (Bit 4 bis 7) für die Seiten 4 bis 7, Byte 3 für 8 bis 15. Viele Apps sperren nur damit.
+            byte[] h = link.xfer(b(0x30, 0)); if (h.length >= 12 && ((h[10] & 0xF0) != 0 || h[11] != 0)) writable = false;
             if (i2c2k) { skip = new boolean[area + 120]; mark(888, 120); area += 120; }
             read(); capacityFromArea();
         }
         private String name(byte[] v) {
-            int p = u(v[2]), maj = u(v[4]), sz = u(v[6]);
+            int p = u(v[2]), maj = u(v[4]), sz = u(v[6]); if (u(v[1]) == 4 && (p == 3 || p == 4) && u(v[3]) != 5) config(sz);
             if (p == 4 && maj >= 1 && sz == 0x0F && u(v[3]) != 5) return "NTAG213";
             if (p == 4 && sz == 0x11) return "NTAG215";
             if (p == 4 && sz == 0x13 && u(v[3]) != 5) return "NTAG216";
@@ -164,6 +184,17 @@ public abstract class TagIo {
             if (p == 4 && sz == 0x0E) return "NTAG212";
             if (p == 3) return "MIFARE Ultralight EV1";
             return "Typ 2";
+        }
+        /** Konfigurationsseite; ihr Byte 3 (AUTH0) nennt die erste Seite, für die ein Kennwort nötig ist. */
+        private int cfg = 0, lastUser = 0;
+        private void config(int sz) {
+            int[][] t = {{0x0B, 16, 15}, {0x0E, 37, 35}, {0x0F, 41, 39}, {0x11, 131, 129}, {0x13, 227, 225}};
+            for (int[] x : t) if (x[0] == sz) { cfg = x[1]; lastUser = x[2]; }
+        }
+        @Override public int password() throws IOException {
+            if (i2c2k || cfg == 0) return -1;
+            byte[] r = link.xfer(b(0x30, cfg)); if (r.length < 16) throw new IOException("Konfiguration nicht lesbar");
+            return u(r[3]) <= lastUser ? 1 : 0;
         }
         private void mark(int from, int n) {
             if (from < 0) { n += from; from = 0; } if (n <= 0) return;
@@ -206,10 +237,12 @@ public abstract class TagIo {
                     select(page >> 8);
                     byte[] r = link.xfer(cat(b(0xA2, page), d));
                     if (r.length == 0 || (r[0] & 0x0F) == 0x0A) return;
-                    last = new TagException("Schreiben abgelehnt bei Seite " + page + ". Der Chip ist vermutlich mit Passwort oder Sperre geschützt.");
+                    last = new Locked(false);
                 } catch (IOException e) { last = e; }
                 link.reset(); sector = 0;
             }
+            // Dreimal nicht angenommen: Antwortet der Chip beim Lesen noch, ist er gesperrt und nicht verrutscht
+            if (!(last instanceof Locked)) { byte[] now = Arrays.copyOf(fetch(at, 4), 4); if (Arrays.equals(now, d)) return; last = new Locked(false); }
             throw last;
         }
     }
@@ -295,22 +328,23 @@ public abstract class TagIo {
         @Override void store(int at, byte[] d) throws IOException { put(at / bs, d); }
 
         private void put(int n, byte[] d) throws IOException {
-            IOException last = null;
+            IOException last = null; boolean answers = false;
             for (int k = 0; k < 4; k++) {
                 byte[] c = n < 256 ? b(option ? 0x42 : 0x02, 0x21, n) : extOld ? b(option ? 0x4A : 0x0A, 0x21, n, n >> 8) : b(option ? 0x42 : 0x02, 0x31, n, n >> 8);
                 try {
                     byte[] r = link.xfer(cat(c, d));
                     if (r.length > 0 && good(r)) return;
                     int code = r.length > 1 ? u(r[1]) : 0;
-                    if (code == 0x12 || code == 0x11) throw new TagException("Block " + n + " ist gesperrt.");
+                    if (code == 0x12 || code == 0x11) throw new Locked(false);
                     if (code == 0x03) option = !option; // manche Chips verlangen das Optionsbit
                     if (n >= 256 && (code == 1 || code == 2)) extOld = !extOld;
                     last = new TagException("Schreiben abgelehnt bei Block " + n + " (Fehler " + code + ").");
                     continue;
                 } catch (TagException e) { throw e; } catch (IOException e) { last = e; }
                 link.reset();
-                try { byte[] now = block(n); if (Arrays.equals(now, d)) return; } catch (IOException e) { last = e; } // Antwort verloren, Daten aber angekommen
+                try { byte[] now = block(n); if (Arrays.equals(now, d)) return; answers = true; } catch (IOException e) { last = e; answers = false; } // Antwort verloren, Daten aber angekommen
             }
+            if (answers && !(last instanceof TagException)) throw new Locked(false);
             throw last;
         }
         @Override public void write(byte[] ndef) throws IOException {
@@ -335,9 +369,10 @@ public abstract class TagIo {
         private byte[] apdu(byte[] c, String what) throws IOException {
             byte[] r = link.xfer(c); int s = sw(r);
             if (s == 0x9000) return Arrays.copyOf(r, r.length - 2);
-            if (s == 0x6982) throw new TagException(what + ": Der Chip verlangt eine Anmeldung.");
+            if (s == 0x6982) throw new Auth(what + ": Der Chip verlangt eine Anmeldung.");
             throw new ApduException(what + " (Status " + Integer.toHexString(s).toUpperCase() + ")", s);
         }
+        static class Auth extends TagException { Auth(String m) { super(m); } }
         static class ApduException extends TagException { final int sw; ApduException(String m, int s) { super(m); sw = s; } }
 
         @Override public void open() throws IOException {
@@ -389,6 +424,11 @@ public abstract class TagIo {
             return n == 0 ? new byte[0] : readAt(h, n, true);
         }
         private void wb(int off, byte[] d) throws IOException {
+            storing = off;
+            try { wb0(off, d); } catch (ApduException e) { if (e.sw == 0x6985 || e.sw == 0x6986) throw new Locked(stored); throw e; } catch (Auth e) { throw new Locked(stored); }
+            stored = true; storing = -1;
+        }
+        private void wb0(int off, byte[] d) throws IOException {
             if (off <= 0x7FFF) { apdu(cat(b(0, 0xD6, off >> 8, off, d.length), d), "Schreiben"); return; }
             byte[] tl = d.length < 128 ? b(0x53, d.length) : b(0x53, 0x81, d.length);
             apdu(cat(cat(b(0, 0xD7, 0, 0, 5 + tl.length + d.length, 0x54, 3, off >> 16, off >> 8, off), tl), d), "Schreiben");

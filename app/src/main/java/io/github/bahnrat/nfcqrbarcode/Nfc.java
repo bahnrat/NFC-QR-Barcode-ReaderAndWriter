@@ -54,6 +54,16 @@ class Nfc implements NfcAdapter.ReaderCallback {
         act.runOnUiThread(new Runnable() { public void run() { if (!resumed || adapter == null) return; try { adapter.disableReaderMode(act); } catch (RuntimeException e) { /* egal */ } apply(); } });
         return true;
     }
+    /** Bricht das Schreiben zweimal an genau derselben Stelle ab, lehnt der Chip es ab: Android meldet auch das nur als „Verbindung verloren“. */
+    private byte[] stopId; private int stopAt = -1; private long stopTime = 0;
+    private boolean refuses(byte[] id, TagIo io) {
+        if (io == null || io.storing < 0) return false; long now = System.currentTimeMillis();
+        boolean again = same(id, stopId) && stopAt == io.storing && now - stopTime < 10000; stopId = id; stopAt = io.storing; stopTime = now; return again;
+    }
+    /** Nach einem Ergebnis nie von selbst weiterschreiben, auch wenn die Karte liegen bleibt. */
+    private void finish(String raw) { if (!"read".equals(raw) && raw.equals(mode)) mode = "idle"; }
+    private byte[] stuckId; private long stuckAt = 0; // Karte, deren Lesen immer wieder scheitert: still weiter versuchen, nicht flackern
+    private volatile boolean mute = false;
     private boolean cycled = false; private long handedAt = 0;
     /** Zweite Sicherung: Android hat die Karte selbst gefunden und uns übergeben, weil der Leser noch nicht an war. */
     void handed(final Tag t, byte[] ndef) {
@@ -69,7 +79,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
     /** Nur im UI-Thread. */
     void set(String m, byte[] p) {
-        settledId = null; refusedId = null;
+        settledId = null; refusedId = null; stuckId = null; stopId = null;
         if ("read".equals(m) && "read".equals(mode)) return; // Leser läuft schon, nicht stören
         log("Betriebsart " + m); watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
     void resume(boolean r) { watchGen++; if (System.currentTimeMillis() - handedAt > 1500) settledId = null; refusedId = null; resumed = r; log(r ? "App vorn" : "App im Hintergrund"); apply(); }
@@ -141,11 +151,11 @@ class Nfc implements NfcAdapter.ReaderCallback {
         put(r, "uid", hex(tag.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", m);
         // Der Umweg über Android gilt nur für den Chip, der ihn ausgelöst hat (Zufallsnummern beginnen mit 08)
         boolean viaAndroid = compat && (compatId == null || same(id, compatId));
-        TagTechnology tech = null;
+        TagTechnology tech = null; TagIo io = null;
+        mute = quiet || "read".equals(m) && same(id, stuckId) && System.currentTimeMillis() - stuckAt < 8000;
         try {
-            put(r, "begin", true); if (!quiet) out.send(copy(r, "begin"));
+            put(r, "begin", true); if (!mute) out.send(copy(r, "begin"));
             boolean classic = techs.contains("android.nfc.tech.MifareClassic");
-            TagIo io = null;
             if (!viaAndroid) {
                 if (techs.contains("android.nfc.tech.IsoDep")) { IsoDep d = IsoDep.get(tag); d.connect(); d.setTimeout(3000); tech = d; io = new TagIo.Type4(new ALink(d)); }
                 else if (techs.contains("android.nfc.tech.NfcV")) { NfcV v = NfcV.get(tag); v.connect(); tech = v; io = new TagIo.Type5(new ALink(v)); }
@@ -202,9 +212,10 @@ class Nfc implements NfcAdapter.ReaderCallback {
                 if (n != null) {
                     n.connect(); tech = n; put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); put(r, "formatted", true); put(r, "type", kind(n.getType()));
                     if ("write".equals(m)) {
-                        if (!n.isWritable()) throw new TagIo.TagException("Der Chip ist schreibgeschützt.");
+                        if (!n.isWritable()) throw new TagIo.Locked(false);
                         if (data.length > n.getMaxSize()) throw new TagIo.TagException("Der Inhalt ist zu groß: " + data.length + " Byte, auf den Chip passen " + n.getMaxSize() + " Byte.");
-                        n.writeNdefMessage(new NdefMessage(data));
+                        try { n.writeNdefMessage(new NdefMessage(data)); }
+                        catch (IOException e) { log("Schreiben über Android: " + e); throw new TagIo.TagException("Der Chip hat die Daten nicht angenommen. Entweder ist er gesperrt, oder der Kontakt ist abgerissen. Bitte die Karte lesen und den Inhalt prüfen."); }
                         NdefMessage back = n.getNdefMessage();
                         if (back == null || !Arrays.equals(back.toByteArray(), data)) throw new TagIo.TagException("Beim Gegenlesen stimmt der Inhalt nicht. Bitte noch einmal schreiben.");
                         put(r, "written", data.length);
@@ -223,17 +234,21 @@ class Nfc implements NfcAdapter.ReaderCallback {
                     else { put(r, "ndef", ""); put(r, "canFormat", f != null); }
                 }
             }
-            settled(id); out.send(r);
+            settled(id); stuckId = null; finish(raw); out.send(r);
         } catch (Classic.Refused e) {
             log("kein lesbares NDEF" + (quiet ? ", Nachprüfung" : ""));
             put(r, "formatted", false); put(r, "ndef", ""); refusedId = id; refusedAt = System.currentTimeMillis(); refusedN = quiet ? 2 : 1;
             if (!quiet) out.send(r);
-        } catch (Exception e) {
+        } catch (Exception x) {
+            Exception e = x; if (!(e instanceof TagIo.TagException) && e instanceof IOException && "write".equals(m) && refuses(id, io)) { log("zweimal an derselben Stelle abgelehnt: " + e); e = new TagIo.Locked(io.stored); }
             log("Fehler: " + e + (e.getStackTrace().length > 0 ? " in " + where(e) : ""));
             put(r, "err", e instanceof TagIo.TagException ? e.getMessage() : e instanceof TagLostException || e instanceof IOException || e instanceof SecurityException
                 ? "Verbindung zum Chip verloren. Handy ruhig aufgelegt lassen und erneut anlegen." : "Unerwarteter Fehler: " + e);
             boolean lost = !(e instanceof TagIo.TagException) && (e instanceof IOException || e instanceof SecurityException);
-            if (lost && !viaAndroid && !mayFormat && retry(m)) { out.send(copy(r, "retry")); return; }
+            if (lost && !viaAndroid && !mayFormat && retry(m)) { if (!mute) out.send(copy(r, "retry")); return; }
+            if (e instanceof TagIo.Locked) put(r, "locked", true);
+            if (lost && "read".equals(m)) { stuckId = id; stuckAt = System.currentTimeMillis(); if (mute) return; }
+            finish(raw);
             if (e instanceof NeedFormat) put(r, "needFormat", true);
             if (e instanceof TagIo.TagException) settled(id); // wird durch bloßes Wiederholen nicht besser
             out.send(r);
@@ -248,5 +263,5 @@ class Nfc implements NfcAdapter.ReaderCallback {
         if (Ndef.MIFARE_CLASSIC.equals(t)) return "MIFARE Classic"; if (Ndef.NFC_FORUM_TYPE_1.equals(t)) return "Typ 1 (Topaz)"; if (Ndef.NFC_FORUM_TYPE_2.equals(t)) return "Typ 2";
         if (Ndef.NFC_FORUM_TYPE_3.equals(t)) return "Typ 3 (FeliCa)"; if (Ndef.NFC_FORUM_TYPE_4.equals(t)) return "Typ 4"; return t;
     }
-    private void prog(int d, int t) { long now = System.currentTimeMillis(); if (now - lastProg < 120 && d < t) return; lastProg = now; JSONObject o = ev("prog"); put(o, "done", d); put(o, "total", t); out.send(o); }
+    private void prog(int d, int t) { if (mute) return; long now = System.currentTimeMillis(); if (now - lastProg < 120 && d < t) return; lastProg = now; JSONObject o = ev("prog"); put(o, "done", d); put(o, "total", t); out.send(o); }
 }

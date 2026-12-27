@@ -23,5 +23,8 @@ with sync_playwright() as p:
     pg.evaluate(f"onNfc({{...{vc},ev:'begin'}});onNfc({{...{vc},ev:'tag'}})"); pg.wait_for_timeout(3300); t=pg.inner_text('#nfcbody'); chk('danach Ergebnis ohne Fehler','Erika Muster' in t and 'verloren' not in t and 'setzt neu' not in t)
     pg.evaluate(f"onNfc({{...{vc},ev:'retry',err:'Verbindung zum Chip verloren.'}})"); pg.wait_for_timeout(3300); chk('Karte weg: Fehler erscheint','verloren' in pg.inner_text('#nfcbody'))
     pg.click('nav [data-p=make]'); chk('Erstellen: Leser an, ohne zu lesen',last()=='idle'); pg.evaluate(f"onNfc({{...{badge},ev:'tag'}})"); chk('Erstellen: Eingaben bleiben stehen',page()=='make')
+    pg.click('nav [data-p=nfc]'); pg.evaluate("toNfc('Hallo')"); pg.click('text=Auf Chip schreiben'); chk('Schreiben scharf',last()=='write'); n=pg.evaluate('M.length')
+    pg.evaluate("onNfc({ev:'begin',mode:'write'});onNfc({ev:'tag',mode:'write',locked:true,uid:'04',err:'Dieser Chip ist gesperrt. Test.'})"); t=pg.inner_text('#nfcbody'); chk('gesperrt: Meldung, nicht mehr scharf','ist gesperrt' in t and 'Jetzt den Chip anlegen' not in t and last()=='idle' and pg.get_by_role('button',name='Auf Chip schreiben').is_enabled())
+    pg.wait_for_timeout(3300); chk('Meldung bleibt stehen, kein neuer Versuch','ist gesperrt' in pg.inner_text('#nfcbody') and pg.evaluate('M.slice(%d)'%n)==['idle'],pg.evaluate('M.slice(%d)'%n)); os.makedirs(ROOT+'/build/shots',exist_ok=True); pg.screenshot(path=ROOT+'/build/shots/gesperrt.png')
     pg.click('nav [data-p=scan]'); chk('nie ausgeschaltet','off' not in pg.evaluate('M')); chk('keine Skriptfehler',not er); b.close()
 print('ALLE OK' if not bad else 'FEHLER %d'%bad); raise SystemExit(bad)

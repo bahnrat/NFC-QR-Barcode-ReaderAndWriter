@@ -1,6 +1,6 @@
 # NFC-QR-Barcode-ReaderAndWriter
 
-Android-App, die 2D-Codes (QR-Codes, Barcodes, Aztec, etc. pp.) und NFC in einem liest und schreibt. Auf dem Handy heißt sie kurz **NFC QR Barcode**.
+Android-App, die QR-Codes, Barcodes, weitere 2D-Codes (Aztec, Data Matrix, PDF417 usw.) und NFC in einem liest und schreibt. Auf dem Handy heißt sie kurz **NFC QR Barcode**.
 
 Keine Internet-Berechtigung, keine Werbung, kein Verlauf. Alles bleibt auf dem Gerät.
 

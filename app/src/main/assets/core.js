@@ -285,6 +285,7 @@ function describe(r) {
   if (r.tnf === 2) {
     if (/vcard/i.test(t)) return { title: 'Kontakt (vCard)', text: decodeText(r.payload), size, mime: 'text/x-vcard', ext: 'vcf' };
     if (/wfa\.wsc/.test(t)) { const w = wsc(r.payload); return { title: 'WLAN-Zugang', text: `WIFI:S:${w.ssid};T:${w.pass ? 'WPA' : 'nopass'};P:${w.pass};;`, size, mime: 'text/plain' }; }
+    if (t === 'application/pgp-encrypted') return { title: 'Verschlüsselte Nachricht', pgp: true, size, mime: t, ext: 'pgp' };
     if (/^text\/|json|xml|calendar/i.test(t)) return { title: t, text: decodeText(r.payload), size, mime: t, ext: /calendar/.test(t) ? 'ics' : 'txt' };
     return { title: t, hex: true, size, mime: t, ext: (t.match(/^image\/(\w+)/) || [])[1] || 'bin' };
   }

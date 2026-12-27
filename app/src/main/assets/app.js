@@ -456,12 +456,15 @@ function arm() { if (!N || reading) return; if (nmode === 'read') N.nfc('read', 
 const ndef = () => Core.buildNdef(nenc || recs.map(r => r.rec));
 /* Verschlüsselt auf den Chip: jeder Eintrag wird eine eigene PGP-Nachricht. Schon verschlüsselte Einträge bleiben, wie sie sind. */
 let nenc = null, npg = { on: false, pw: '', show: false, busy: false };
-const isPgp = r => { const t = Core.describe(r.rec).text; return t != null && Pgp.is(t); };
+const isPgp = r => { const d = Core.describe(r.rec); return !!d.pgp || d.text != null && Pgp.is(d.text); };
+const pgpRec = b => Core.rec.mime(Pgp.MIME, b);
+/** Ganzer PGP-Textblock -> platzsparender Eintrag, sonst null */
+function pgpEntry(t) { if (Core.classify(t || '').kind !== 'pgp') return null; const b = Pgp.dearmor(t); return b && b.length ? { rec: pgpRec(b), title: 'Verschlüsselte Nachricht', sub: kb(b.length) } : null; }
 async function lockRecs(pw) {
   const out = [];
   for (const r of recs) {
     if (isPgp(r)) { out.push(r.rec); continue; } const d = Core.describe(r.rec);
-    out.push(Core.rec.text(await Pgp.encrypt(d.text == null ? { bytes: r.rec.payload, name: 'Inhalt.' + (d.ext || 'bin') } : /vcard/.test(d.mime || '') ? { bytes: r.rec.payload, name: 'Kontakt.vcf' } : { text: d.text }, pw)));
+    out.push(pgpRec(await Pgp.encrypt(d.text == null ? { bytes: r.rec.payload, name: 'Inhalt.' + (d.ext || 'bin') } : /vcard/.test(d.mime || '') ? { bytes: r.rec.payload, name: 'Kontakt.vcf' } : { text: d.text }, pw, true)));
   }
   return out;
 }
@@ -520,7 +523,7 @@ function drawNfc() {
     else {
       nenc = null; k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
       recs.forEach((r, i) => k.push(h('div', { class: 'item' }, h('div', {}, r.title, h('small', {}, r.sub)), h('button', { onclick: () => { recs.splice(i, 1); drawNfc(); }, 'aria-label': r.title + ' entfernen' }, 'Entfernen'))));
-      if (recs.length) { const open = recs.some(r => !isPgp(r)), enc = npg.on && open, n = enc ? recs.reduce((s, r) => s + (isPgp(r) ? r.rec.payload.length + 12 : Math.ceil(r.rec.payload.length * 1.37) + 260), 0) : ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, (enc ? `Verschlüsselt höchstens etwa ${kb(n)}. ` : `Zusammen ${kb(n)}. `) + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); if (open) k.push(pgBox()); }
+      if (recs.length) { const open = recs.some(r => !isPgp(r)), enc = npg.on && open, n = enc ? recs.reduce((s, r) => s + (isPgp(r) ? r.rec.payload.length + 40 : r.rec.payload.length + 160), 0) : ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, (enc ? `Verschlüsselt höchstens etwa ${kb(n)}. ` : `Zusammen ${kb(n)}. `) + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); if (open) k.push(pgBox()); }
       k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length || npg.busy, onclick: startWrite }, npg.busy ? 'Wird verschlüsselt …' : 'Auf Chip schreiben')));
     }
   }
@@ -538,7 +541,8 @@ function kaCards(e) {
     h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nur gelesen, nicht auf Echtheit geprüft.'), h('div', { class: 'row' }, h('button', { onclick: () => copy(txt, true) }, 'Kopieren')))];
 }
 function tagCards(e) {
-  const c = e.recs.map(r => { const d = Core.describe(r), isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
+  const c = e.recs.map(r => { const d = Core.describe(r); if (d.pgp) return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), pgpView(Pgp.armor(r.payload)));
+    const isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
     if (info.kind === 'pgp') return h('article', { class: 'res' }, h('h2', {}, info.label), h('p', { class: 'fmt' }, kb(d.size)), pgpView(d.text));
     const v = /^image\//.test(d.mime || '') ? h('img', { src: `data:${d.mime};base64,${Core.b64enc(r.payload)}`, style: 'max-width:100%;border-radius:6px', alt: 'Bild vom Chip' }) : contentView(d.text || '', b, info, isT); return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), v, a); });
   if (e.ka) { try { c.push(...kaCards(e)); } catch (x) { c.push(h('p', { class: 'err' }, 'Die Fahrkarte ist erkannt, lässt sich aber nicht deuten: ' + x.message)); } }
@@ -553,7 +557,7 @@ FORMS.app = { n: 'Android-App starten', f: [['p', 'Paketname', 'text', 'de.beisp
 function addRec() {
   const s = sel(NK.map(k => [k, FORMS[k].n])), box = h('div'), er = h('p', { class: 'err' }); let f = buildForm(box, NK[0], () => {}); s.onchange = () => { er.textContent = ''; f = buildForm(box, s.value, () => {}); };
   ask(h('h2', {}, 'Eintrag hinzufügen'), h('label', { class: 'f' }, 'Art', s), box, er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => {
-    const k = s.value, d = f.get(); if (d.bytes ? !d.bytes.length : !d.text) { er.textContent = 'Bitte zuerst etwas eintragen oder auswählen.'; return; } if (k === 'wifi' && d.vals.a === 'WEP') { er.textContent = 'WEP lässt sich nicht auf NFC-Chips ablegen.'; return; } recs.push(mkRec(k, d)); closeDlg(); nfcMode('write'); } }, 'Hinzufügen')));
+    const k = s.value, d = f.get(); if (d.bytes ? !d.bytes.length : !d.text) { er.textContent = 'Bitte zuerst etwas eintragen oder auswählen.'; return; } if (k === 'wifi' && d.vals.a === 'WEP') { er.textContent = 'WEP lässt sich nicht auf NFC-Chips ablegen.'; return; } recs.push(k === 'text' && pgpEntry(d.text) || mkRec(k, d)); closeDlg(); nfcMode('write'); } }, 'Hinzufügen')));
 }
 function mkRec(k, d) {
   const R = Core.rec, T = (rec, sub) => ({ rec, title: FORMS[k].n, sub });
@@ -563,7 +567,7 @@ function mkRec(k, d) {
   const u = d.nfc || d.text; return T(R.uri(u), u);
 }
 function toNfc(text) {
-  const c = Core.classify(text); let r; if (c.kind === 'vcard') r = mkRec('vcf', { bytes: U(text) }); else if (c.kind === 'wifi') r = mkRec('wifi', { vals: { s: c.ssid, p: c.pass, a: c.sec === 'offen' ? 'nopass' : c.sec } });
+  const c = Core.classify(text); let r = pgpEntry(text); if (r) { /* fertig */ } else if (c.kind === 'vcard') r = mkRec('vcf', { bytes: U(text) }); else if (c.kind === 'wifi') r = mkRec('wifi', { vals: { s: c.ssid, p: c.pass, a: c.sec === 'offen' ? 'nopass' : c.sec } });
   else if (c.kind === 'url' || (c.kind === 'uri' && !/^(smsto|matmsg):/i.test(text))) r = mkRec('url', { text: text.trim() }); else r = mkRec('text', { text });
   recs = [r]; done = null; armed = false; needFmt = false; mayFormat = false; nerr = ''; nmode = 'write'; go('nfc');
 }
@@ -578,7 +582,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.9. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.10. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

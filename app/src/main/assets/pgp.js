@@ -11,10 +11,18 @@ const load = () => lib = lib || new Promise((ok, no) => {
 });
 const RE = /-----BEGIN PGP MESSAGE-----[\s\S]+?-----END PGP MESSAGE-----/;
 const is = t => RE.test(t);
-/** data: {text} oder {bytes, name} -> Textblock */
-async function encrypt(data, pw) {
+/** data: {text} oder {bytes, name} -> Textblock, mit bin die kürzere Binärform */
+async function encrypt(data, pw, bin) {
   const o = await load(), message = await o.createMessage(data.bytes ? { binary: data.bytes, filename: data.name || '' } : { text: data.text });
+  if (bin) return new Uint8Array(await o.encrypt({ message, passwords: [pw], format: 'binary' }));
   return (await o.encrypt({ message, passwords: [pw], format: 'armored' })).trim() + '\n';
+}
+/* Für Chips: Binärform spart ein Drittel. Andere Apps bekommen wieder den üblichen Textblock. */
+const MIME = 'application/pgp-encrypted';
+const armor = b => '-----BEGIN PGP MESSAGE-----\n\n' + Core.b64enc(b).replace(/(.{64})(?=.)/g, '$1\n') + '\n-----END PGP MESSAGE-----\n';
+function dearmor(t) {
+  const m = t.match(RE); if (!m) return null; const l = m[0].split(/\r?\n/).slice(1, -1), i = l.findIndex(x => !x.trim());
+  try { return Core.b64dec(l.slice(i + 1).filter(x => !/^=[A-Za-z0-9+/]{4}$/.test(x.trim())).join('').replace(/\s/g, '')); } catch (e) { return null; }
 }
 /** 'kennwort', 'schluessel' (für einen PGP-Schlüssel bestimmt) oder Fehler */
 async function kind(t) {
@@ -52,5 +60,5 @@ function weak(pw) {
   if (u < 6 || /^\d+$/.test(pw)) return 'Leicht zu erraten. Besser verschiedene Zeichen oder vier zufällige Wörter nehmen.';
   if (/^[^\d\s]+[\d\W_]{0,8}$/.test(pw) && !tidy(pw + ' ') && !/^[A-Z2-9]{5}-/.test(pw)) return 'Ein Wort mit Zahl oder Zeichen dahinter wird beim Durchprobieren früh erraten. Besser sind vier zufällige Wörter oder „Vorschlagen“.'; return '';
 }
-root.Pgp = { is, tidy, encrypt, decrypt, kind, suggest, weak };
+root.Pgp = { MIME, armor, dearmor, is, tidy, encrypt, decrypt, kind, suggest, weak };
 })(window);

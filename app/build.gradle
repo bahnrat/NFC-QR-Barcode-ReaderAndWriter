@@ -18,8 +18,8 @@ android {
         applicationId = 'io.github.bahnrat.nfcqrbarcode'
         minSdk = 26
         targetSdk = 34
-        versionCode = 27
-        versionName = '2.0-vorab3'
+        versionCode = 28
+        versionName = '2.0-vorab4'
         manifestPlaceholders = [appLabel: 'NFC QR Barcode']
     }
 

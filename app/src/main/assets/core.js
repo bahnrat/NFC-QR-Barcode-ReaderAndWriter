@@ -236,7 +236,8 @@ function editCard(text) {
     return { t: k.map(t => /^[\w-]+$/.test(t) ? t : `"${t.replace(/"/g, '')}"`).join(','), pref };
   };
   /* Originalzeilen zum Eintrag: Bleibt er unverändert, werden sie genau so zurückgeschrieben */
-  const put = (list, x, o) => { if (v3) o.src = { sig: vSig(o), lines: c.raw.filter((r, i) => i === x.ri || (x.group && r.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(r.name))).map(r => r.line) }; list.push(o); };
+  const put = (list, x, o) => { const r = c.raw[x.ri], head = r.line.slice(0, r.line.length - r.val.length);
+    if (v3) o.src = { sig: vSig(o), kind: vKind(o), at: c.raw.filter((q, i) => i < x.ri && x.group && q.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(q.name)).length, head: r.line.endsWith(r.val) && !/ENCODING|VALUE=/i.test(head) ? head : '', parts: x.parts ? x.parts.length : 0, lines: c.raw.filter((r, i) => i === x.ri || (x.group && r.group === x.group && /^X-(AB)?LABEL$|^X-ABADR$/.test(r.name))).map(r => r.line) }; list.push(o); };
   for (const x of c.f) {
     const p = x.parts, once = !used.has(x.name); let ok = true;
     if (x.name === 'N' && once) Object.assign(T, { last: p[0], first: p[1], mid: p[2], title: p[3], suf: p[4] });
@@ -254,7 +255,7 @@ function editCard(text) {
     if (ok) { used.add(x.name); done.add(x.ri); if (x.group) done.add('g' + x.group); }
   }
   if (!T.first && !T.last && T.fn && T.fn !== T.org) { const w = T.fn.trim().split(/\s+/); T.last = w.pop(); T.first = w.join(' '); }
-  T.fnFor = fullName(T); // selbst vergebener Anzeigename bleibt, solange der Name nicht geändert wird
+  T.fnFor = fullName(T); T.eol = /\r\n/.test(text) || !/\n/.test(text) ? '\r\n' : '\n'; T.noEnd = !/[\r\n]\s*$/.test(text); // selbst vergebener Anzeigename bleibt, solange der Name nicht geändert wird
   c.raw.forEach((r, i) => {
     if (done.has(i) || /^(VERSION|REV|PRODID)$/.test(r.name) || (r.group && done.has('g' + r.group) && /^X-(AB)?LABEL$|^X-ABADR$/.test(r.name))) return;
     if (r.name === 'PHOTO' && !v3) { const d = r.val.match(/^data:image\/([\w.+-]+);base64,(.*)$/i), t = d ? d[1] : (r.head.slice(1).join(';').match(/JPE?G|PNG|GIF|WEBP/i) || ['JPEG'])[0], b = (d ? d[2] : r.val).replace(/\s/g, '');
@@ -262,15 +263,24 @@ function editCard(text) {
     if (v3) st.extra.push({ name: r.name, line: r.line });
     else { const x = c.f.find(y => y.ri === i); if (x && /^(NICKNAME|ROLE)$/.test(x.name)) st.extra.push({ name: x.name, line: `${x.name}:${ve(x.value)}` }); else if (!x || x.value) st.lost.push(r.name); }
   });
+  /* Name, Firma und so weiter: Originalzeile behalten, solange sich nichts daran ändert */
+  if (v3) { T.src = {}; for (const [n, l] of topLines({ ...T, org: T.org || '' })) { const x = c.f.find(y => y.name === n), r = x && c.raw[x.ri]; if (!r || !r.group) T.src[n] = { gen: l, raw: r ? r.line : null }; } }
   return st;
+}
+const vKind = x => JSON.stringify([x.t === 'own' ? '' : x.t || '', x.t === 'own' || !x.t ? x.own || '' : '', x.fmt || '']);
+function topLines(o) {
+  const L = [['N', `N:${ve(o.last)};${ve(o.first)};${ve(o.mid)};${ve(o.title)};${ve(o.suf)}`], ['FN', `FN:${ve(o.fn && o.fnFor === fullName(o) ? o.fn : fullName(o))}`]];
+  if (o.org) L.push(['ORG', 'ORG:' + [o.org, ...(o.orgMore || [])].map(ve).join(';')]); if (o.role) L.push(['TITLE', 'TITLE:' + ve(o.role)]);
+  if (/^\d{4}-\d\d-\d\d$/.test(o.bday || '')) L.push(['BDAY', 'BDAY:' + o.bday]); if (o.note) L.push(['NOTE', 'NOTE:' + ve(o.note)]);
+  return L;
 }
 const ADRK = ['box', 'ext', 'street', 'city', 'region', 'zip', 'country'];
 const vSig = x => JSON.stringify([x.t === 'own' ? '' : x.t || '', x.t === 'own' || !x.t ? x.own || '' : '', x.v || '', x.fmt || '', ...ADRK.map(k => x[k] || '')]);
 const fullName = o => [o.title, o.first, o.mid, o.last, o.suf].filter(Boolean).join(' ') || o.org || '';
 const ve = s => (s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([;,])/g, '\\$1');
 function makeVcard(o) {
-  const L = ['BEGIN:VCARD', 'VERSION:' + (o.ver || '3.0'), `N:${ve(o.last)};${ve(o.first)};${ve(o.mid)};${ve(o.title)};${ve(o.suf)}`, `FN:${ve(o.fn && o.fnFor === fullName(o) ? o.fn : fullName(o))}`];
-  if (o.org) L.push('ORG:' + [o.org, ...(o.orgMore || [])].map(ve).join(';')); if (o.role) L.push('TITLE:' + ve(o.role));
+  const L = ['BEGIN:VCARD', 'VERSION:' + (o.ver || '3.0')], top = topLines(o).map(([n, l]) => { const s = o.src && o.src[n]; return [n, s && s.gen === l ? s.raw : l]; }).filter(x => x[1]), T = re => L.push(...top.filter(x => re.test(x[0])).map(x => x[1]));
+  T(/^(N|FN|ORG|TITLE)$/);
   if (o.cell) L.push('TEL;TYPE=CELL:' + o.cell); if (o.work) L.push('TEL;TYPE=WORK,VOICE:' + o.work);
   if (o.mail) L.push('EMAIL:' + o.mail); if (o.url) L.push('URL:' + o.url);
   if (o.street || o.zip || o.city || o.country) L.push(`ADR;TYPE=WORK:;;${ve(o.street)};${ve(o.city)};;${ve(o.zip)};${ve(o.country)}`);
@@ -278,6 +288,9 @@ function makeVcard(o) {
   const taken = [...['tels', 'mails', 'adrs', 'urls'].flatMap(k => (o[k] || []).flatMap(x => x.src ? x.src.lines : [])), ...(o.extra || []).map(x => x.line)].map(l => (l.match(/^([\w-]+)\./) || [])[1]).filter(Boolean).map(g => g.toLowerCase());
   let n = 0; const add = (name, x, val) => {
     if (x.src && x.src.sig === vSig(x)) { L.push(...x.src.lines); return; }
+    if (x.src && x.src.head && x.src.kind === vKind(x)) { // nur der Wert ist neu: Kopf und Bezeichnung bleiben
+      let v = val; if (name === 'ADR' || /^ADR;/.test(name)) while (v.split(/(?<!\\);/).length > Math.max(1, x.src.parts) && /(^|[^\\]);$/.test(v)) v = v.slice(0, -1);
+      L.push(...x.src.lines.map((l, i) => i === x.src.at ? x.src.head + v : l)); return; }
     if (!x.own) { L.push(name + (x.t || x.pref ? ';TYPE=' + [x.t, x.pref && 'PREF'].filter(Boolean).join(',') : '') + ':' + val); return; }
     const own = x.own.replace(/["\r\n]/g, '').trim(), g = (() => { do n++; while (taken.includes('item' + n)); return 'item' + n; })(); L.push(`${g}.${name};TYPE=${/^[\w-]+$/.test(own) ? own : `"${own}"`}:${val}`, `${g}.X-ABLabel:${ve(own)}`);
   };
@@ -285,9 +298,8 @@ function makeVcard(o) {
   for (const x of o.mails || []) if (x.v) add('EMAIL', x, x.v.trim());
   for (const x of o.adrs || []) if (x.prop) { if (x.fmt) add(x.prop, x, ve(x.fmt)); } else if (x.fmt || ADRK.some(k => x[k])) add(x.fmt ? `ADR;LABEL="${x.fmt.replace(/"/g, "'").replace(/\n/g, '\\n')}"` : 'ADR', x, `${ve(x.box)};${ve(x.ext)};${ve(x.street)};${ve(x.city)};${ve(x.region)};${ve(x.zip)};${ve(x.country)}`);
   for (const x of o.urls || []) if (x.v) add('URL', x, x.v.trim());
-  if (/^\d{4}-\d\d-\d\d$/.test(o.bday || '')) L.push('BDAY:' + o.bday);
-  if (o.note) L.push('NOTE:' + ve(o.note)); for (const x of o.extra || []) L.push(x.line); L.push('END:VCARD');
-  return L.join('\r\n') + '\r\n';
+  T(/^(BDAY|NOTE)$/); for (const x of o.extra || []) L.push(x.line); L.push('END:VCARD');
+  const nl = o.eol || '\r\n'; return L.join(nl) + (o.noEnd ? '' : nl);
 }
 
 /* ---------- Inhalte deuten ---------- */

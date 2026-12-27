@@ -87,6 +87,11 @@ public class NfcSim {
             mode("read"); put(g, 1500); chk("gesperrt (" + l + "): lesen", count("tag") == 1 && b64(alt).equals(last("ndef")) && Boolean.valueOf(!l.equals("fremd")).equals(last("ro")) && (last("pw") != null) == l.equals("kennwort") && (last("unsure") != null) == l.equals("fremd"));
             mode("write"); put(g, 12000); chk("gesperrt (" + l + "): Meldung statt Endlosschleife", count("tag") == 1 && count("retry") <= 1 && NfcAdapter.discoveries <= (l.equals("fremd") ? 3 : 1) && Boolean.TRUE.equals(last("locked")) && String.valueOf(last("err")).contains("unverändert") && Arrays.equals(vor, g.mem));
         }
+        for (final String l : new String[]{"kennwort", "bits", "", "fremd"}) { // Android liest zuerst und übergibt, die Karte bleibt liegen
+            final Tag g = ntag(0x60 + l.length(), l, alt); final byte[] in = alt; mode("read"); ui(new Runnable() { public void run() { n.resume(false); n.handed(g, in); n.resume(true); } }); put(g, 1300);
+            JSONObject o = null; synchronized (ev) { for (JSONObject x2 : ev) if ("more".equals(x2.opt("ev"))) o = x2; }
+            chk("übergebener NTAG (" + (l.isEmpty() ? "frei" : l) + "): Angaben nachgereicht", count("tag") == 1 && count("more") == 1 && last("err") == null && Boolean.valueOf(l.equals("kennwort")).equals(o.opt("pw")) && Boolean.valueOf(l.equals("kennwort") || l.equals("bits")).equals(o.opt("ro")) && Boolean.valueOf(l.equals("fremd")).equals(o.opt("unsure")));
+        }
         Tag teil = ntag(0x7A, "teil", alt), frei = ntag(0x7B, "", alt); final byte[] lang = rnd(200);
         mode("idle"); ui(new Runnable() { public void run() { n.set("write", lang); } }); put(teil, 8000); chk("teilweise gesperrt", count("tag") == 1 && Boolean.TRUE.equals(last("locked")) && String.valueOf(last("err")).contains("nicht mehr vollständig"));
         mode("read"); put(frei, 1200); chk("freier NTAG216: Schreibschutz nein", Boolean.FALSE.equals(last("ro")) && last("unsure") == null);

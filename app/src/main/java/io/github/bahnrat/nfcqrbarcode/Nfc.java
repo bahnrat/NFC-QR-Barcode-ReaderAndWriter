@@ -71,7 +71,8 @@ class Nfc implements NfcAdapter.ReaderCallback {
         if (ndef != null && "read".equals(mode)) { // Android hat schon gelesen; noch einmal lesen wäre nur eine Fehlerquelle
             JSONObject r = ev("tag"); StringBuilder tl = new StringBuilder(); for (String s : t.getTechList()) { if (tl.length() > 0) tl.append(", "); tl.append(s.substring(s.lastIndexOf('.') + 1)); }
             put(r, "uid", hex(t.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", "read"); put(r, "formatted", true); put(r, "ndef", b64(ndef));
-            Ndef n = Ndef.get(t); if (n != null) { put(r, "type", kind(n.getType())); put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); if (n.isWritable()) put(r, "unsure", true); } // ein Kennwort sieht Android nicht
+            Ndef n = Ndef.get(t); if (n != null) { put(r, "type", kind(n.getType())); put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); if (n.isWritable() && type2(t)) put(r, "unsure", true); } // ein Kennwort sieht Android nicht
+            probeId = type2(t) ? t.getId() : null;
             settled(t.getId()); handedAt = lastFound = System.currentTimeMillis(); out.send(r); return;
         } final long at = System.currentTimeMillis();
         new Thread(new Runnable() { public void run() { try { Thread.sleep(500); } catch (InterruptedException e) { return; } if (!busy && lastFound < at) onTagDiscovered(t); } }, "nfc-uebergabe").start();
@@ -79,7 +80,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
     String state() { return adapter == null ? "none" : adapter.isEnabled() ? "on" : "off"; }
     /** Nur im UI-Thread. */
     void set(String m, byte[] p) {
-        settledId = null; refusedId = null; stuckId = null; stopId = null;
+        settledId = null; refusedId = null; stuckId = null; stopId = null; probeId = null;
         if ("read".equals(m) && "read".equals(mode)) return; // Leser läuft schon, nicht stören
         log("Betriebsart " + m); watchGen++; mode = m; payload = p; compat = "lock".equals(m); compatId = null; apply(); }
     void resume(boolean r) { watchGen++; if (System.currentTimeMillis() - handedAt > 1500) settledId = null; refusedId = null; resumed = r; log(r ? "App vorn" : "App im Hintergrund"); apply(); }
@@ -142,7 +143,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
     private void handle(Tag tag) {
         final String raw = mode; final byte[] data = payload; if ("idle".equals(raw)) return;
         final boolean mayFormat = "format".equals(raw); final String m = mayFormat ? "write" : raw; byte[] id = tag.getId();
-        if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); log("schon gelesen, liegt noch auf"); return; }
+        if (same(id, settledId) && System.currentTimeMillis() - settledAt < 1500) { settled(id); log("schon gelesen, liegt noch auf"); if ("read".equals(raw) && Arrays.equals(id, probeId)) { probeId = null; probe(tag); settled(id); } return; }
         // Eine Karte, die unsere Schlüssel ablehnt, schweigt danach und wird vom Leser neu gefunden. Einmal still nachprüfen, dann in Ruhe lassen.
         boolean quiet = false;
         if (same(id, refusedId) && System.currentTimeMillis() - refusedAt < 5000 && "read".equals(m)) { if (refusedN > 1) { refusedAt = System.currentTimeMillis(); return; } quiet = true; } else refusedId = null;
@@ -260,6 +261,18 @@ class Nfc implements NfcAdapter.ReaderCallback {
             if (viaAndroid && !"lock".equals(m)) watch(tag, tech);
             else if (tech != null) try { tech.close(); } catch (Exception e) { /* egal */ }
         }
+    }
+    private volatile byte[] probeId; // von Android übergebener Chip, dessen Art und Schreibschutz noch zu klären sind
+    private static boolean type2(Tag t) { NfcA a = NfcA.get(t); return a != null && a.getSak() == 0 && !Arrays.asList(t.getTechList()).contains("android.nfc.tech.IsoDep"); }
+    /** Inhalt ist schon da; nur Art und Schreibschutz nachreichen. Misslingt das, bleibt die Anzeige, wie sie ist. */
+    private void probe(Tag tag) {
+        NfcA a = NfcA.get(tag); if (a == null) return;
+        try {
+            a.connect(); a.setTimeout(700); TagIo io = new TagIo.Type2(new ALink(a)); io.open(); if (!io.formatted) return;
+            JSONObject r = ev("more"); put(r, "mode", "read"); put(r, "uid", hex(tag.getId(), ":")); put(r, "type", io.detail); put(r, "cap", io.capacity);
+            int g = io.writable ? guarded(io) : 0; put(r, "ro", !io.writable || g > 0); put(r, "pw", g > 0); put(r, "unsure", g < 0); out.send(r);
+        } catch (IOException e) { log("Nachsehen nicht möglich: " + e); } catch (RuntimeException e) { log("Nachsehen nicht möglich: " + e); }
+        finally { try { a.close(); } catch (Exception e) { /* egal */ } }
     }
     /** Kennwortschutz prüfen, ohne dass ein Fehlschlag das Ergebnis verdirbt. */
     private int guarded(TagIo io) {

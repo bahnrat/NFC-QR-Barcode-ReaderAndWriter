@@ -156,6 +156,30 @@ function vLabel(x, own) {
   if (own) return nice(own);
   return [...new Set(x.filter(t => t && !VSKIP.test(t)).map(nice))].join(', ');
 }
+/* Anschrift wie auf dem Briefumschlag: Straße, PLZ Ort, Land untereinander */
+const adrText = p => { const [box, ext, street, city, region, zip, land] = p.map(y => (y || '').trim()); return [box, ext, street, [zip, city].filter(Boolean).join(' '), region, land].filter(Boolean).join('\n'); };
+/* Kontakt als Datenzeilen für das Kontaktformular von Android. Der VCF-Import von Android hängt die Anschrift in eine Zeile, hier bekommt er sie fertig umgebrochen.
+   Nur für einzelne Kontakte mit Anschrift, deren Angaben alle übertragbar sind; sonst null, dann bleibt es beim VCF. */
+function contactRows(cards) {
+  if (cards.length !== 1 || cards[0].photo) return null;
+  const c = cards[0], rows = [], P = 'vnd.android.cursor.item/', get = n => c.f.find(x => x.name === n), n = get('N'), org = get('ORG'), job = get('TITLE');
+  const type = (r, x, map, none) => { const k = x.label ? map[x.label] : none; if (k == null) { r.data2 = '0'; r.data3 = x.label; } else r.data2 = '' + k; return r; };
+  if (!c.f.some(x => x.name === 'ADR' && x.value)) return null;
+  for (const x of c.f) {
+    if (/^(N|FN|ORG|TITLE|REV|PRODID|UID)$/.test(x.name) || !x.value) { if (/^(N|FN|ORG|TITLE)$/.test(x.name) && c.f.filter(y => y.name === x.name).length > 1) return null; continue; }
+    if (x.name === 'ADR') { const p = x.parts.map(y => y.trim()); rows.push(type({ mimetype: P + 'postal-address_v2', data1: x.value, data4: [p[1], p[2]].filter(Boolean).join('\n'), data5: p[0], data7: p[3], data8: p[4], data9: p[5], data10: p[6] }, x, { privat: 1, dienstlich: 2, sonstige: 3 }, 1)); }
+    else if (x.name === 'TEL') rows.push(type({ mimetype: P + 'phone_v2', data1: x.value }, x, { privat: 1, mobil: 2, dienstlich: 3, 'Fax dienstlich': 4, 'dienstlich, Fax': 4, 'Fax, dienstlich': 4, 'Fax privat': 5, 'privat, Fax': 5, 'Fax, privat': 5, Pager: 6, sonstige: 7, Zentrale: 12 }, 7));
+    else if (x.name === 'EMAIL') rows.push(type({ mimetype: P + 'email_v2', data1: x.value }, x, { privat: 1, dienstlich: 2, sonstige: 3, mobil: 4 }, 3));
+    else if (x.name === 'URL') rows.push(type({ mimetype: P + 'website', data1: x.value }, x, { Homepage: 1, privat: 4, dienstlich: 5, sonstige: 7 }, 7));
+    else if (x.name === 'NOTE') rows.push({ mimetype: P + 'note', data1: x.value });
+    else if (x.name === 'BDAY' && /^\d{4}-\d\d-\d\d$/.test(x.value)) rows.push({ mimetype: P + 'contact_event', data1: x.value, data2: '3' });
+    else return null;
+  }
+  const o = org ? org.parts.map(y => y.trim()) : []; if (org || job) rows.unshift({ mimetype: P + 'organization', data1: o[0], data5: o.slice(1).filter(Boolean).join(', '), data4: job && job.value, data2: '1' });
+  if (n && n.value) { const p = n.parts; rows.unshift({ mimetype: P + 'name', data1: c.name, data2: p[1], data3: p[0], data4: p[3], data5: p[2], data6: p[4] }); }
+  for (const r of rows) for (const k in r) if (!r[k]) delete r[k];
+  return { name: c.name, rows };
+}
 function parseVcf(text) {
   const lines = unfold(text).split('\n'), cards = []; let c = null;
   for (let i = 0; i < lines.length; i++) {
@@ -180,7 +204,7 @@ function parseVcf(text) {
     if (/^X-(AB)?LABEL$/.test(name) && group) { c.lab[group] = unesc(v); continue; }
     if (name === 'X-ABADR') continue;
     const multi = /^(N|ADR|ORG)$/.test(name), parts = multi ? v.split(/(?<!\\);/).map(unesc) : [unesc(v)];
-    c.f.push({ name, group, types, own, value: name === 'N' ? [parts[3], parts[1], parts[2], parts[0], parts[4]].filter(Boolean).join(' ') : name === 'TEL' ? parts[0].replace(/^tel:/i, '') : parts.map(y => y.trim()).filter(Boolean).join(', ') });
+    c.f.push({ name, group, types, own, ...(multi ? { parts } : {}), value: name === 'ADR' ? adrText(parts) : name === 'N' ? [parts[3], parts[1], parts[2], parts[0], parts[4]].filter(Boolean).join(' ') : name === 'TEL' ? parts[0].replace(/^tel:/i, '') : parts.map(y => y.trim()).filter(Boolean).join(', ') });
   }
   for (const k of cards) {
     for (const x of k.f) { x.label = vLabel(x.types, x.own || (x.group && k.lab[x.group])); delete x.types; delete x.own; }
@@ -295,6 +319,6 @@ function describe(r) {
 }
 function wsc(b) { const o = { ssid: '', pass: '' }; (function w(b) { for (let p = 0; p + 4 <= b.length;) { const id = b[p] << 8 | b[p + 1], n = b[p + 2] << 8 | b[p + 3], v = b.subarray(p + 4, p + 4 + n); if (id === 0x100E) w(v); if (id === 0x1045) o.ssid = decodeText(v); if (id === 0x1027) o.pass = decodeText(v); p += 4 + n; } })(b); return o; }
 
-root.Core = { utf8, latin1, decodeText, concat, b64enc, b64dec, hex, useZint, encode, splitQR, gif, colorCheck, Collector, parseVcf, slimVcf, makeVcard, classify, rec, buildNdef, parseNdef, describe, xor, cutParts: cut, M: { DATA, UNI, GS1, ESC, PAREN, NOCHK, XESC }, cap: id => Z._zw_cap(id), zver: () => Z._zw_ver() };
+root.Core = { utf8, latin1, decodeText, concat, b64enc, b64dec, hex, useZint, encode, splitQR, gif, colorCheck, Collector, parseVcf, contactRows, slimVcf, makeVcard, classify, rec, buildNdef, parseNdef, describe, xor, cutParts: cut, M: { DATA, UNI, GS1, ESC, PAREN, NOCHK, XESC }, cap: id => Z._zw_cap(id), zver: () => Z._zw_ver() };
 if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof self !== 'undefined' ? self : globalThis);

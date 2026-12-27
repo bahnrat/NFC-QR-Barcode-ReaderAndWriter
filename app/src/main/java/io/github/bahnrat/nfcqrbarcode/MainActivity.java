@@ -199,6 +199,16 @@ public class MainActivity extends Activity {
                 return go(view ? i : Intent.createChooser(i, null));
             } catch (IOException e) { return false; }
         }
+        /* Öffnet das Kontaktformular mit fertigen Datenzeilen. Gespeichert wird erst dort, deshalb ohne Kontakte-Berechtigung. */
+        @JavascriptInterface public boolean addContact(String name, String json) {
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(json); java.util.ArrayList<android.content.ContentValues> l = new java.util.ArrayList<android.content.ContentValues>();
+                for (int k = 0; k < a.length(); k++) { JSONObject o = a.getJSONObject(k); android.content.ContentValues v = new android.content.ContentValues(); for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) { String key = it.next(); if (key.equals("data2") && !o.optString("mimetype").endsWith("/name")) v.put(key, Integer.valueOf(o.getString(key))); else v.put(key, o.getString(key)); } l.add(v); }
+                Intent i = new Intent(Intent.ACTION_INSERT); i.setType(android.provider.ContactsContract.Contacts.CONTENT_TYPE);
+                i.putExtra(android.provider.ContactsContract.Intents.Insert.NAME, name); i.putParcelableArrayListExtra(android.provider.ContactsContract.Intents.Insert.DATA, l);
+                return go(i);
+            } catch (JSONException e) { return false; }
+        }
         private boolean go(Intent i) { try { startActivity(i); return true; } catch (RuntimeException e) { return false; } }
     }
 }

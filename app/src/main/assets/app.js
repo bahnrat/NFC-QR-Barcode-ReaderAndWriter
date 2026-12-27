@@ -70,7 +70,7 @@ function handle(rs, live) {
   for (const r of rs) {
     const c = coll.add(r);
     if (c) {
-      if (c.neu && N) N.buzz();
+      if (c.neu && N && live) N.buzz();
       if (c.done) { r.merged = c; r.bytes = c.bytes; r.text = Core.decodeText(c.bytes); out.push(r); }
       else { showParts(c); }
     } else out.push(r);
@@ -88,9 +88,28 @@ $('#b-scan').onclick = () => { shown = false; coll.clear(); $('#scanres').replac
 $('#b-scan').hidden = true;
 $('#b-img').onclick = () => $('#f-img').click();
 $('#f-img').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) scanBlob(f); };
+/* Animiertes Bild (GIF, WebP, PNG): alle Bilder lesen, bis jeder Teil da ist. null, wenn es nur ein Bild ist oder das Gerät es nicht kann. */
+async function scanFrames(f) {
+  if (!('ImageDecoder' in window)) return null;
+  const buf = await f.arrayBuffer(), b = new Uint8Array(buf, 0, Math.min(16, buf.byteLength)), s = Core.latin1(b);
+  const type = s.startsWith('GIF8') ? 'image/gif' : s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP' ? 'image/webp' : s.startsWith('\x89PNG') ? 'image/png' : ''; if (!type || !await ImageDecoder.isTypeSupported(type)) return null;
+  const d = new ImageDecoder({ data: buf, type });
+  try {
+    await d.completed; await d.tracks.ready; const n = d.tracks.selectedTrack.frameCount; if (n < 2) return null;
+    const c = h('canvas'), x = c.getContext('2d', { willReadFrequently: true }), seen = new Set(), own = new Core.Collector(), all = [];
+    for (let i = 0; i < Math.min(n, 600); i++) {
+      const v = (await d.decode({ frameIndex: i })).image, k = Math.min(1, 1600 / Math.max(v.displayWidth, v.displayHeight)); c.width = Math.round(v.displayWidth * k); c.height = Math.round(v.displayHeight * k);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(v, 0, 0, c.width, c.height); v.close(); toast(`Animation wird gelesen: Bild ${i + 1} von ${n}`);
+      let full = false; for (const r of await readImg(x.getImageData(0, 0, c.width, c.height), { tryDenoise: true })) { const key = [r.format, r.sequenceId, r.sequenceSize, r.sequenceIndex, r.text].join('\u0000'); if (seen.has(key)) continue; seen.add(key); all.push(r); const q = own.add(r); if (q && q.done) full = true; }
+      if (full) break;
+    }
+    return all;
+  } finally { d.close(); }
+}
 async function scanBlob(f) {
   try {
-    await zxLoad; const bm = await createImageBitmap(f); let r = [];
+    await zxLoad; let fr = null; try { fr = await scanFrames(f); } catch (e) { console.error(e); }
+    if (fr) { $('#toast').classList.remove('on'); if (!fr.length) return toast('Kein Code im Bild gefunden'); coll.clear(); handle(fr, false); if (!shown) toast('In der Animation fehlen Teile'); return; } const bm = await createImageBitmap(f); let r = [];
     for (const m of [2000, 1000, 4000]) { const k = Math.min(1, m / Math.max(bm.width, bm.height)); if (m === 4000 && Math.max(bm.width, bm.height) <= 2000) break; const c = h('canvas'); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bm, 0, 0, c.width, c.height); r = await readImg(x.getImageData(0, 0, c.width, c.height), { tryDenoise: true }); if (r.length) break; }
     if (!r.length) return toast('Kein Code im Bild gefunden'); handle(r, false);
   } catch (e) { toast('Das Bild lässt sich nicht öffnen'); }
@@ -510,7 +529,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.5. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

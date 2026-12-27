@@ -15,6 +15,10 @@
   </div>
   <p class="hint">Eine Karte lässt sich auch gleich hier auflegen, sie wird dann sofort gelesen.</p>
   <label class="ck exp"><input type="checkbox" id="adv"><span>Expertenmodus<small>Alle Codearten und Einstellungen, NFC-Chips sperren</small></span></label>
+  <div id="mem" hidden>
+    <label class="ck"><input type="checkbox" id="mem-on"><span>Zuletzt eingegebenes Kennwort merken<small id="mem-t"></small></span></label>
+    <label class="ck sub" id="mem-sub" hidden><input type="checkbox" id="mem-auto"><span>Automatisch entschlüsseln<small>Geschützte Codes und Chips öffnen sich beim Lesen ohne Nachfrage.</small></span></label>
+  </div>
 </section>
 <section id="p-scan" class="page" hidden>
   <div class="cam" id="cam"><video id="video" playsinline muted></video>
@@ -36,7 +40,7 @@
   <fieldset class="grp" id="pgw" hidden><legend>Verschlüsselung</legend>
     <label class="ck"><input type="checkbox" id="pg-on"><span>Mit Kennwort verschlüsseln<small>Der Empfänger braucht das Kennwort und diese App oder eine PGP-App. Andere Apps zeigen nur Zeichensalat.</small></span></label>
     <div id="pg-box" hidden><label class="f">Kennwort<input id="pg-pw" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
-    <div class="row"><button type="button" id="pg-show">Anzeigen</button><button type="button" id="pg-sug">Vorschlagen</button></div><p class="hint" id="pg-hint"></p><div id="pg-mem"></div></div></fieldset>
+    <div class="row"><button type="button" id="pg-show">Anzeigen</button><button type="button" id="pg-sug">Vorschlagen</button></div><p class="hint" id="pg-hint"></p></div></fieldset>
   <div class="paper" id="paper"><canvas id="cv"></canvas><p id="mkmsg" class="mkmsg"></p></div>
   <div class="cols" id="cols" role="radiogroup" aria-label="Farbe des Codes"></div>
   <div class="pager" id="pager" hidden><button id="pg-p" aria-label="Vorheriger Teil">‹</button><span id="pg-t"></span><button id="pg-n" aria-label="Nächster Teil">›</button><button id="pg-play">Abspielen</button></div>

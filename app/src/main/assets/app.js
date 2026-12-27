@@ -15,6 +15,7 @@ const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file',
 /* ================= Navigation ================= */
 let page = 'home';
 function go(p) {
+  if (p === 'home') drawMem();
   page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
   $('main').scrollTop = 0; stopPlay();
   if (p === 'scan') { if (!shown) startCam(); } else stopCam();
@@ -130,15 +131,14 @@ const actions = (text, bytes, info, isText, secret) => {
 };
 /* Verschlüsselte Nachricht: Kennwort erfragen, dann den Inhalt wie gewohnt zeigen. Kennwort und Klartext bleiben nur im Speicher. */
 /* Kennwort merken, nur auf Wunsch. mode: 0 aus, 1 merken, 2 merken und selbst einsetzen */
-const Mem = { mode: () => N && N.pwMode ? N.pwMode() : 0, set: m => N.setPwMode(m), save: pw => !pw || !Mem.mode() || N.pwSave(pw), load: () => Mem.mode() ? N.pwLoad() : '' };
-/** Die beiden Häkchen; pw liefert das Kennwort, das beim Einschalten gleich gemerkt wird ('' = noch keines) */
-function memBox(pw) {
-  if (!N || !N.pwMode) return h('div'); const m = Mem.mode(), a = h('input', { type: 'checkbox' }), b = h('input', { type: 'checkbox' }); a.checked = m > 0; b.checked = m > 1;
-  const sub = h('label', { class: 'ck sub' }, b, h('span', {}, 'Automatisch entschlüsseln', h('small', {}, 'Geschützte Inhalte öffnen sich beim Lesen ohne Nachfrage.'))); sub.hidden = !m;
-  const box = h('div', { class: 'mem' }, h('label', { class: 'ck' }, a, h('span', {}, 'Zuletzt eingegebenes Kennwort merken', h('small', {}, 'Bleibt verschlüsselt auf diesem Handy. Wer das entsperrte Handy hat, kann damit alles öffnen. Ausschalten löscht es.'))), sub);
-  a.onchange = () => { Mem.set(a.checked ? 1 : 0); sub.hidden = !a.checked; b.checked = false; if (a.checked && !Mem.save(pw())) { Mem.set(0); a.checked = false; sub.hidden = true; toast('Dieses Handy kann das Kennwort nicht sicher speichern'); } };
-  b.onchange = () => Mem.set(b.checked ? 2 : 1); return box;
+const Mem = { mode: () => N && N.pwMode ? N.pwMode() : 0, set: m => N.setPwMode(m), save: pw => { if (pw && Mem.mode() && !N.pwSave(pw)) { Mem.set(0); toast('Dieses Handy kann das Kennwort nicht sicher speichern'); } }, load: () => Mem.mode() ? N.pwLoad() : '' };
+/* Häkchen auf der Startseite */
+function drawMem() {
+  $('#mem').hidden = !(N && N.pwMode); const m = Mem.mode(); $('#mem-on').checked = m > 0; $('#mem-auto').checked = m > 1; $('#mem-sub').hidden = !m;
+  $('#mem-t').textContent = !m ? 'Für alle, die immer dasselbe Kennwort nutzen. Es bleibt verschlüsselt auf diesem Handy.' : (Mem.load() ? 'Es ist ein Kennwort gemerkt.' : 'Noch keines gemerkt, das nächste eingegebene wird übernommen.') + ' Wer das entsperrte Handy hat, kann damit alles öffnen. Ausschalten löscht es.';
 }
+$('#mem-on').onchange = e => { Mem.set(e.target.checked ? 1 : 0); drawMem(); }; $('#mem-auto').onchange = e => { Mem.set(e.target.checked ? 2 : 1); drawMem(); };
+const MEMO = 'Das gemerkte Kennwort ist eingetragen.';
 function pgpView(text) {
   const box = h('div', {}, h('p', { class: 'hint' }, 'Nachricht wird geprüft …')), raw = () => h('details', {}, h('summary', {}, 'Verschlüsselter Text'), h('p', { class: 'txt mono' }, text), actions(text, U(text), { kind: 'pgp' }, true));
   Pgp.kind(text).then(k => {
@@ -154,8 +154,8 @@ function pgpView(text) {
       } catch (e) { er.textContent = auto ? 'Das gemerkte Kennwort passt nicht. Bitte das richtige eingeben.' : e.message; if (auto) pw.value = ''; auto = false; go.disabled = false; go.textContent = 'Entschlüsseln'; pw.select(); }
     };
     go.onclick = run; pw.onkeydown = e => { if (e.key === 'Enter') run(); };
-    box.replaceChildren(h('label', { class: 'f' }, 'Kennwort', pw), er, h('div', { class: 'row' }, go, sh), memBox(() => ''), raw());
-    pw.value = Mem.load(); if (pw.value && Mem.mode() > 1) { auto = true; run(); }
+    box.replaceChildren(h('label', { class: 'f' }, 'Kennwort', pw), er, h('div', { class: 'row' }, go, sh), raw());
+    pw.value = Mem.load(); if (pw.value) pw.closest('label').after(h('p', { class: 'hint' }, MEMO)); if (pw.value && Mem.mode() > 1) { auto = true; run(); }
   }).catch(e => box.replaceChildren(h('p', { class: 'err' }, e.message), raw()));
   return box;
 }
@@ -342,7 +342,7 @@ function startPgp(key, d, k, pw) {
 }
 const pgSave = () => { if (pgOn()) Mem.save($('#pg-pw').value); };
 $('#pg-pw').onchange = pgSave;
-$('#pg-on').onchange = () => { $('#pg-box').hidden = !$('#pg-on').checked; if ($('#pg-on').checked) { $('#pg-mem').replaceChildren(memBox(() => $('#pg-pw').value)); if (!$('#pg-pw').value) { $('#pg-pw').value = Mem.load(); pgVis(false); } } if (!$('#pg-on').checked) { $('#pg-pw').value = ''; $('#pg-hint').textContent = ''; pgc = {}; pgRun = ''; clearTimeout(pgT); } make(); };
+$('#pg-on').onchange = () => { $('#pg-box').hidden = !$('#pg-on').checked; if ($('#pg-on').checked) { if (!$('#pg-pw').value) { $('#pg-pw').value = Mem.load(); pgVis(false); if ($('#pg-pw').value) toast(MEMO); } } if (!$('#pg-on').checked) { $('#pg-pw').value = ''; $('#pg-hint').textContent = ''; pgc = {}; pgRun = ''; clearTimeout(pgT); } make(); };
 const pgVis = on => { $('#pg-pw').type = on ? 'text' : 'password'; $('#pg-show').textContent = on ? 'Verbergen' : 'Anzeigen'; };
 $('#pg-show').onclick = () => pgVis($('#pg-pw').type === 'password');
 $('#pg-sug').onclick = () => { $('#pg-pw').value = Pgp.suggest(); pgVis(true); make(); };
@@ -545,7 +545,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.7. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.8. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

@@ -49,6 +49,6 @@ with sync_playwright() as p:
     for nm,v in (('klein',s0.lower()),('ohne Bindestriche',s0.replace('-','')),('klein mit Leerzeichen',' '+s0.lower().replace('-',' ')+' ')):
         show(t); R.get_by_label('Kennwort').fill(v); R.get_by_label('Kennwort').press('Enter'); pg.wait_for_timeout(1800); chk('Vorschlag '+nm+' getippt','Entschlüsselt' in R.inner_text(),R.inner_text()[:200])
     show(t); R.get_by_label('Kennwort').fill(s0[:-1].lower()+('a' if s0[-1]!='A' else 'b')); R.get_by_label('Kennwort').press('Enter'); pg.wait_for_timeout(2000); chk('ein falsches Zeichen: abgewiesen','stimmt nicht' in R.inner_text()); chk('eigene Kennwörter bleiben streng',pg.evaluate("Pgp.tidy('Laterne Kupfer')+Pgp.tidy('bahnhof-übung')")=='')
-    pg.click('nav [data-p=make]'); pg.uncheck('#pg-on'); pg.wait_for_timeout(300); chk('aus: Kennwort gelöscht',pg.input_value('#pg-pw')=='' and not pg.is_visible('#b-nfc')); pg.uncheck('#adv'); chk('einfache Ansicht ohne Verschlüsselung',not pg.is_visible('#pgw')); chk('keine Skriptfehler',not er,er); b.close()
+    pg.click('nav [data-p=make]'); pg.uncheck('#pg-on'); pg.wait_for_timeout(300); chk('aus: Kennwort gelöscht',pg.input_value('#pg-pw')=='' and not pg.is_visible('#b-nfc')); pg.evaluate('setAdv(false)'); chk('Verschlüsseln auch im Standard',pg.is_visible('#pgw')); chk('keine Skriptfehler',not er,er); b.close()
 subprocess.run(['gpgconf','--homedir',G,'--kill','all'])
 print('ALLE OK' if not bad else 'FEHLER %d'%bad); raise SystemExit(bad)

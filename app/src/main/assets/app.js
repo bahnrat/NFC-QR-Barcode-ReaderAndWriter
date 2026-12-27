@@ -13,7 +13,7 @@ const ask = (...k) => { dlg.replaceChildren(...k); dlg.showModal(); };
 const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file', accept: acc, hidden: true }); i.onchange = async () => { const f = i.files[0]; i.remove(); ok(f ? { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) } : null); }; document.body.append(i); i.click(); });
 
 /* ================= Navigation ================= */
-let page = 'scan';
+let page = 'home';
 function go(p) {
   page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
   $('main').scrollTop = 0; stopPlay();
@@ -21,7 +21,8 @@ function go(p) {
   if (p === 'nfc') nfcMode(nmode); else if (N) N.nfc(p === 'make' ? 'idle' : 'read', ''); // auch auf anderen Seiten anlassen, sonst übernimmt Android die Karte
 }
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.p));
-window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (page !== 'scan') { go('scan'); return true; } return false; };
+$$('.tiles button').forEach(b => b.onclick = () => { const g = b.dataset.go; if (g === 'read' || g === 'write') { nmode = g; nerr = ''; go('nfc'); } else go(g); });
+window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (page !== 'home') { go('home'); return true; } return false; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else if (page === 'scan' && !shown) startCam(); });
 window.onNativeResume = () => { if (page === 'nfc') nfcStatus(); };
 
@@ -258,7 +259,7 @@ function sel(o, val) { const s = h('select', {}, o.map(([v, t]) => h('option', {
 /* ================= Erstellen ================= */
 const CAP = { HRT: 1, ECI: 16, GS1: 32, QZ: 128, FIXED: 256, INIT: 512, FULL: 1024, SA: 4096 };
 const byId = {}; SYMS.forEach(([g, l]) => { $('#sym').append(h('optgroup', { label: g }, l.map(s => { byId[s.id] = s; s.g = g; return h('option', { value: s.id }, s.n); }))); });
-/* Einfach: nur QR-Codes, die jedes Handy versteht. Fortgeschritten: alles. */
+/* Standard: nur QR-Codes, die jedes Handy versteht. Expertenmodus: alles. */
 const SIMPLE = ['text', 'url', 'contact', 'vcf', 'wifi', 'mail', 'tel', 'sms', 'geo', 'event', 'giro'], PDF = [55, 56, 84]; let adv = false;
 let cur = null, form = null, opt = {}, prim = null, parts = [], pi = 0, playT = null, jobs = null, mkT = 0;
 const is2d = s => /^(QR|Weitere)/.test(s.g);
@@ -279,7 +280,7 @@ function setSym(id, kind, preset) {
   cur = byId[id]; $('#sym').value = id; $('#symhint').textContent = adv && cur.h || ''; const cap = Core.cap(+id), full = is2d(cur) && !cur.ex, K = $('#kind');
   let ks = cur.gs1only ? ['gs1'] : full ? kindsFor(+id, cap) : ['text']; if (!adv) ks = ks.filter(k => SIMPLE.includes(k) || cur.gs1only);
   const keep = kind || K.value; K.replaceChildren(...ks.map(k => h('option', { value: k }, FORMS[k].n))); K.value = ks.includes(keep) ? keep : ks[0]; $('#kindw').hidden = ks.length < 2;
-  $('#pgw').hidden = !(adv && +cur.id === 58); buildOpts(cap); if (preset === KEEP && K.value === keep) make(); else setKind(preset === KEEP ? null : preset);
+  $('#pgw').hidden = +cur.id !== 58; buildOpts(cap); if (preset === KEEP && K.value === keep) make(); else setKind(preset === KEEP ? null : preset);
 }
 /* Farben: alle dunkel genug für weißen Grund */
 const COLS = [['#000000', 'Schwarz'], ['#0B3D91', 'Blau'], ['#00695C', 'Petrol'], ['#1B6B2F', 'Grün'], ['#5D4037', 'Braun'], ['#B3261E', 'Rot'], ['#8A1538', 'Weinrot'], ['#5B2A86', 'Violett']]; let col = COLS[0][0];
@@ -288,7 +289,7 @@ COLS.forEach(([c, n], i) => { const pick = j => { col = COLS[j][0]; if (opt.fg) 
 const hex = (v, n) => { const m = String(v).trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i); if (!m) throw new Error(n + ': bitte als Hexwert eingeben, zum Beispiel #0B3D91.'); return '#' + (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]).toUpperCase(); };
 const KEEP = {}; // Eingaben stehen lassen
 function setAdv(on, first) {
-  adv = !!on; $('#adv').checked = adv; $('#symw').hidden = !adv; $('#mkh').textContent = adv ? 'Code erstellen' : 'QR-Code erstellen'; $$('#mkact .adv').forEach(e => e.hidden = !adv);
+  adv = !!on; $('#adv').checked = adv; $('#b-lock').hidden = !adv; if (!adv && nmode === 'lock') { nmode = 'read'; lockOk = false; done = null; } $('#symw').hidden = !adv; $('#mkh').textContent = adv ? 'Code erstellen' : 'QR-Code erstellen'; $$('#mkact .adv').forEach(e => e.hidden = !adv);
   if (!first) { if (N && N.setAdvanced) N.setAdvanced(adv); if (cur) setSym(adv ? cur.id : 58, null, +cur.id === 58 ? KEEP : null); }
 }
 $('#adv').onchange = e => setAdv(e.target.checked);
@@ -509,7 +510,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.3. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.4. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),
@@ -522,4 +523,4 @@ let zxReady = false;
 const zxLoad = ZXingWASM.prepareZXingModule({ overrides: { locateFile: p => p.endsWith('.wasm') ? 'zxing_reader.wasm' : p }, fireImmediately: true }).then(() => { zxReady = true; });
 zxLoad.catch(e => camMsg('Der Leser konnte nicht geladen werden: ' + e.message));
 const zLoad = ZintModule().then(m => { Core.useZint(m); setAdv(N && N.advanced && N.advanced(), true); setSym(58, 'text'); });
-go('scan'); Promise.all([zxLoad, zLoad]).then(() => { document.body.dataset.ready = '1'; window.onIncoming(); });
+go('home'); Promise.all([zxLoad, zLoad]).then(() => { document.body.dataset.ready = '1'; window.onIncoming(); });

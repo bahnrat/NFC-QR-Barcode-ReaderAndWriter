@@ -151,8 +151,8 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
-        /** Einzige gespeicherte Einstellung: Ansicht „Fortgeschritten“ auf der Seite „Erstellen“. */
-        @JavascriptInterface public boolean advanced() { return getPreferences(MODE_PRIVATE).getBoolean("fortgeschritten", true); }
+        /** Einzige gespeicherte Einstellung: der Expertenmodus. */
+        @JavascriptInterface public boolean advanced() { return getPreferences(MODE_PRIVATE).getBoolean("fortgeschritten", false); }
         @JavascriptInterface public void setAdvanced(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("fortgeschritten", on).apply(); }
         @JavascriptInterface public String nfcState() { return nfc.state(); }
         @JavascriptInterface public void nfc(final String mode, final String b64) { final byte[] d = b64 == null || b64.isEmpty() ? null : Base64.decode(b64, Base64.DEFAULT); runOnUiThread(new Runnable() { public void run() { nfc.set(mode, d); } }); }

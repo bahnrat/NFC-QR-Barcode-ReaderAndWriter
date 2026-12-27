@@ -5,7 +5,18 @@
 <title>NFC QR Barcode</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <main>
-<section id="p-scan" class="page">
+<section id="p-home" class="page">
+  <h1>NFC QR Barcode</h1>
+  <div class="tiles">
+    <button data-go="scan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg><strong>Scannen</strong><small>QR, Strichcode oder Fahrkarte</small></button>
+    <button data-go="make"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6"/></svg><strong>Code erstellen</strong><small>Text, Kontakt, WLAN und mehr</small></button>
+    <button data-go="read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg><strong>NFC lesen</strong><small>Chip oder Karte auflegen</small></button>
+    <button data-go="write"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><strong>NFC schreiben</strong><small>Inhalt auf einen Chip bringen</small></button>
+  </div>
+  <p class="hint">Eine Karte lässt sich auch gleich hier auflegen, sie wird dann sofort gelesen.</p>
+  <label class="ck exp"><input type="checkbox" id="adv"><span>Expertenmodus<small>Alle Codearten und Einstellungen, NFC-Chips sperren</small></span></label>
+</section>
+<section id="p-scan" class="page" hidden>
   <div class="cam" id="cam"><video id="video" playsinline muted></video>
     <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="cammsg" id="cammsg"></div>
@@ -18,13 +29,12 @@
 </section>
 <section id="p-make" class="page" hidden>
   <h1 id="mkh">QR-Code erstellen</h1>
-  <label class="ck"><input type="checkbox" id="adv"><span>Fortgeschritten<small>Weitere Codearten und alle Einstellungen</small></span></label>
   <label class="f" id="symw" hidden>Codeart<select id="sym"></select></label>
   <p class="hint" id="symhint"></p>
   <label class="f" id="kindw">Inhalt<select id="kind"></select></label>
   <div id="form"></div>
   <fieldset class="grp" id="pgw" hidden><legend>Verschlüsselung</legend>
-    <label class="ck"><input type="checkbox" id="pg-on"><span>Mit Kennwort verschlüsseln<small>Lesbar mit dieser App, PGPony, OpenKeychain oder Gpg4win</small></span></label>
+    <label class="ck"><input type="checkbox" id="pg-on"><span>Mit Kennwort verschlüsseln<small>Der Empfänger braucht das Kennwort und diese App oder eine PGP-App. Andere Apps zeigen nur Zeichensalat.</small></span></label>
     <div id="pg-box" hidden><label class="f">Kennwort<input id="pg-pw" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
     <div class="row"><button type="button" id="pg-show">Anzeigen</button><button type="button" id="pg-sug">Vorschlagen</button></div><p class="hint" id="pg-hint"></p></div></fieldset>
   <div class="paper" id="paper"><canvas id="cv"></canvas><p id="mkmsg" class="mkmsg"></p></div>
@@ -38,12 +48,13 @@
 <section id="p-nfc" class="page" hidden>
   <h1>NFC</h1>
   <div class="note" id="nfcoff" hidden></div>
-  <div class="seg" role="tablist"><button data-m="read" class="on">Lesen</button><button data-m="write">Schreiben</button><button data-m="lock">Sperren</button></div>
+  <div class="seg" role="tablist"><button data-m="read" class="on">Lesen</button><button data-m="write">Schreiben</button><button data-m="lock" id="b-lock" hidden>Sperren</button></div>
   <div id="nfcbody"></div>
 </section>
 <section id="p-info" class="page" hidden></section>
 </main>
-<nav><button data-p="scan" class="on"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Scannen</button>
+<nav><button data-p="home" class="on"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/></svg>Start</button>
+<button data-p="scan"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>Scannen</button>
 <button data-p="make"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6"/></svg>Erstellen</button>
 <button data-p="nfc"><svg viewBox="0 0 24 24"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>NFC</button>
 <button data-p="info"><svg viewBox="0 0 24 24"><path d="M12 11v6M12 7v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>Info</button></nav>

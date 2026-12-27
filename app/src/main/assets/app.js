@@ -15,7 +15,7 @@ const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file',
 /* ================= Navigation ================= */
 let page = 'home';
 function go(p) {
-  if (p === 'home') drawMem();
+  if (p === 'home') drawMem(); if (p !== 'nfc') disarm();
   page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
   $('main').scrollTop = 0; stopPlay();
   if (p === 'scan') { if (!shown) startCam(); } else stopCam();
@@ -448,10 +448,43 @@ const CHIPS = [['NTAG213', 142], ['ICODE SLIX2', 308], ['NTAG215', 492], ['NTAG2
 const wave = () => { const d = h('div'); d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>'; return d.firstChild; };
 function nfcStatus() { const s = N ? N.nfcState() : 'none', o = $('#nfcoff'); o.hidden = s === 'on'; o.replaceChildren(s === 'off' ? 'NFC ist ausgeschaltet.' : 'Dieses Gerät meldet kein NFC. In einem gesicherten Bereich wie Samsungs Secure Folder kann NFC gesperrt sein.', s === 'off' ? h('div', { class: 'row' }, h('button', { onclick: () => N.nfcSettings() }, 'NFC-Einstellungen')) : ''); return s; }
 $$('.seg button').forEach(b => b.onclick = () => { nerr = ''; nres = null; done = null; armed = false; lockOk = false; needFmt = false; mayFormat = false; nfcMode(b.dataset.m); });
-function nfcMode(m) { nmode = m; clearTimeout(againT); ninfo = ''; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
+/* Wer die Seite oder die Betriebsart verlässt, schreibt nicht ungewollt weiter */
+function disarm() { armed = false; lockOk = false; mayFormat = false; needFmt = false; nenc = null; }
+function nfcMode(m) { if (m !== 'write' && !reading) disarm(); nmode = m; clearTimeout(againT); ninfo = ''; $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); nfcStatus(); prog = null; arm(); drawNfc(); }
 let reading = false; // Leser arbeitet gerade, nicht neu einstellen
 function arm() { if (!N || reading) return; if (nmode === 'read') N.nfc('read', ''); else if (nmode === 'write' && armed) N.nfc(mayFormat ? 'format' : 'write', Core.b64enc(ndef())); else if (nmode === 'lock' && lockOk) N.nfc('lock', ''); else N.nfc('idle', ''); }
-const ndef = () => Core.buildNdef(recs.map(r => r.rec));
+const ndef = () => Core.buildNdef(nenc || recs.map(r => r.rec));
+/* Verschlüsselt auf den Chip: jeder Eintrag wird eine eigene PGP-Nachricht. Schon verschlüsselte Einträge bleiben, wie sie sind. */
+let nenc = null, npg = { on: false, pw: '', show: false, busy: false };
+const isPgp = r => { const t = Core.describe(r.rec).text; return t != null && Pgp.is(t); };
+async function lockRecs(pw) {
+  const out = [];
+  for (const r of recs) {
+    if (isPgp(r)) { out.push(r.rec); continue; } const d = Core.describe(r.rec);
+    out.push(Core.rec.text(await Pgp.encrypt(d.text == null ? { bytes: r.rec.payload, name: 'Inhalt.' + (d.ext || 'bin') } : /vcard/.test(d.mime || '') ? { bytes: r.rec.payload, name: 'Kontakt.vcf' } : { text: d.text }, pw)));
+  }
+  return out;
+}
+function pgBox() {
+  const on = h('input', { type: 'checkbox' }), box = h('div'); on.checked = npg.on;
+  const inner = () => {
+    if (!npg.on) return box.replaceChildren();
+    const pw = h('input', { type: npg.show ? 'text' : 'password', autocomplete: 'new-password', autocapitalize: 'none', spellcheck: 'false' }), hint = h('p', { class: 'hint' }), sh = h('button', { type: 'button' }); pw.value = npg.pw;
+    const upd = () => { pw.type = npg.show ? 'text' : 'password'; sh.textContent = npg.show ? 'Verbergen' : 'Anzeigen'; hint.textContent = npg.pw ? Pgp.weak(npg.pw) || 'Ohne das Kennwort ist der Inhalt verloren, also sicher aufbewahren.' : ''; };
+    pw.oninput = () => { npg.pw = pw.value; upd(); }; pw.onchange = () => Mem.save(npg.pw); sh.onclick = () => { npg.show = !npg.show; upd(); }; upd();
+    box.replaceChildren(h('label', { class: 'f' }, 'Kennwort', pw), h('div', { class: 'row' }, sh, h('button', { type: 'button', onclick: () => { npg.pw = pw.value = Pgp.suggest(); npg.show = true; upd(); } }, 'Vorschlagen')), hint);
+  };
+  on.onchange = () => { npg = { on: on.checked, pw: on.checked ? Mem.load() : '', show: false, busy: false }; if (npg.pw) toast(MEMO); drawNfc(); }; inner();
+  return h('fieldset', { class: 'grp' }, h('legend', {}, 'Verschlüsselung'), h('label', { class: 'ck' }, on, h('span', {}, 'Mit Kennwort verschlüsseln', h('small', {}, 'Der Chip lässt sich dann nur mit dem Kennwort und dieser App oder einer PGP-App lesen.'))), box);
+}
+async function startWrite() {
+  nerr = ''; nenc = null; const enc = npg.on && recs.some(r => !isPgp(r));
+  if (enc) {
+    if (!npg.pw) { nerr = 'Bitte ein Kennwort eingeben.'; return drawNfc(); } if (npg.busy) return; npg.busy = true; drawNfc();
+    try { const list = recs, x = await lockRecs(npg.pw); if (list !== recs || nmode !== 'write' || page !== 'nfc') return; nenc = x; Mem.save(npg.pw); } catch (e) { nerr = e.message; return; } finally { npg.busy = false; if (!nenc) drawNfc(); }
+  }
+  armed = true; arm(); drawNfc();
+}
 window.onNfc = e => {
   if (e.ev === 'more') { if (nres && nres.uid === e.uid) { for (const k of ['type', 'cap', 'ro', 'pw', 'unsure']) nres[k] = e[k]; if (page === 'nfc' && nmode === 'read') drawNfc(); } return; } // Angaben zum schon gelesenen Chip
   if (page !== 'nfc') { // Karte beim Scannen angelegt: gleich hier lesen
@@ -481,14 +514,14 @@ function drawNfc() {
   const B = $('#nfcbody'), k = []; if (nerr) k.push(h('p', { class: 'err', role: 'alert' }, nerr), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'Protokoll zeigen'))); if (ninfo) k.push(h('p', { class: 'note', role: 'status' }, ninfo));
   if (nmode === 'read') { k.push(tapBox('Chip oder Fahrkarte an die Rückseite halten', 'Große Inhalte brauchen ein paar Sekunden. Das Handy so lange aufgelegt lassen.')); if (nres) k.push(...tagCards(nres)); }
   if (nmode === 'write') {
-    if (done) k.push(h('div', { class: 'res' }, h('h2', { class: 'ok' }, done.unverified ? 'Geschrieben' : 'Geschrieben und gegengelesen'), h('p', {}, `${kb(done.written)} auf ${done.type}${done.cap > 0 ? ` (Platz für ${kb(done.cap)})` : ''}.${done.formattedNow ? ' Der Chip wurde dabei eingerichtet.' : ''}`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { done = null; armed = true; arm(); drawNfc(); } }, 'Nächsten Chip beschreiben'), h('button', { onclick: () => { done = null; recs = []; drawNfc(); } }, 'Neuer Inhalt'))));
+    if (done) k.push(h('div', { class: 'res' }, h('h2', { class: 'ok' }, done.unverified ? 'Geschrieben' : 'Geschrieben und gegengelesen'), h('p', {}, `${kb(done.written)} auf ${done.type}${done.cap > 0 ? ` (Platz für ${kb(done.cap)})` : ''}.${done.formattedNow ? ' Der Chip wurde dabei eingerichtet.' : ''}`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { done = null; armed = true; arm(); drawNfc(); } }, 'Nächsten Chip beschreiben'), h('button', { onclick: () => { done = null; recs = []; npg = { on: false, pw: '', show: false, busy: false }; drawNfc(); } }, 'Neuer Inhalt'))));
     else if (needFmt) k.push(h('div', { class: 'res' }, h('h2', {}, 'Nichts geschrieben'), h('p', {}, 'Diese Karte ist nicht für NDEF eingerichtet. Das ist bei Firmen-, Zutritts-, Hotel- und Kantinenkarten normal. Solche Karten bitte nicht einrichten, sie könnten danach nicht mehr funktionieren.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => { needFmt = false; drawNfc(); } }, 'Anderen Chip nehmen'), h('button', { onclick: () => ask(h('h2', {}, 'Leeren Chip einrichten?'), h('p', {}, 'Nur bei einem eigenen, leeren Chip fortfahren. Vorhandene Daten einer Firmen- oder Zutrittskarte können dabei verloren gehen.'), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); needFmt = false; mayFormat = true; armed = true; arm(); drawNfc(); } }, 'Chip ist leer, einrichten'))) }, 'Chip ist leer'))));
-    else if (armed) k.push(tapBox('Jetzt den Chip anlegen', `${kb(ndef().length)} werden geschrieben. Der bisherige Inhalt wird überschrieben.`), h('div', { class: 'row' }, h('button', { onclick: () => { armed = false; mayFormat = false; nerr = ''; arm(); drawNfc(); } }, 'Abbrechen')));
+    else if (armed) k.push(tapBox('Jetzt den Chip anlegen', `${kb(ndef().length)} werden ${nenc ? 'verschlüsselt ' : ''}geschrieben. Der bisherige Inhalt wird überschrieben.`), h('div', { class: 'row' }, h('button', { onclick: () => { armed = false; mayFormat = false; nerr = ''; arm(); drawNfc(); } }, 'Abbrechen')));
     else {
-      k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
+      nenc = null; k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
       recs.forEach((r, i) => k.push(h('div', { class: 'item' }, h('div', {}, r.title, h('small', {}, r.sub)), h('button', { onclick: () => { recs.splice(i, 1); drawNfc(); }, 'aria-label': r.title + ' entfernen' }, 'Entfernen'))));
-      if (recs.length) { const n = ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, `Zusammen ${kb(n)}. ` + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); }
-      k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length, onclick: () => { armed = true; nerr = ''; arm(); drawNfc(); } }, 'Auf Chip schreiben')));
+      if (recs.length) { const open = recs.some(r => !isPgp(r)), enc = npg.on && open, n = enc ? recs.reduce((s, r) => s + (isPgp(r) ? r.rec.payload.length + 12 : Math.ceil(r.rec.payload.length * 1.37) + 260), 0) : ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, (enc ? `Verschlüsselt höchstens etwa ${kb(n)}. ` : `Zusammen ${kb(n)}. `) + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); if (open) k.push(pgBox()); }
+      k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length || npg.busy, onclick: startWrite }, npg.busy ? 'Wird verschlüsselt …' : 'Auf Chip schreiben')));
     }
   }
   if (nmode === 'lock') {
@@ -545,7 +578,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.8. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.9. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

@@ -21,7 +21,16 @@ async function kind(t) {
   const o = await load(); let m; try { m = await o.readMessage({ armoredMessage: t.match(RE)[0] }); } catch (e) { throw new Error('Die Nachricht ist beschädigt oder unvollständig.'); }
   return m.packets.filterByTag(o.enums.packet.symEncryptedSessionKey).length ? 'kennwort' : m.packets.filterByTag(o.enums.packet.publicKeyEncryptedSessionKey).length ? 'schluessel' : 'offen';
 }
+const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/** Sieht die Eingabe wie ein vorgeschlagenes Kennwort aus, das klein oder ohne Bindestriche getippt wurde? Dann die richtige Schreibweise, sonst '' */
+function tidy(pw) {
+  const s = pw.replace(/[\s\-–—]/g, '').toUpperCase(); if (s.length < 10 || s.length % 5 || [...s].some(c => !ABC.includes(c))) return '';
+  const r = s.replace(/(.{5})(?=.)/g, '$1-'); return r === pw ? '' : r;
+}
 async function decrypt(t, pw) {
+  try { return await open(t, pw); } catch (e) { const p = tidy(pw); if (!p) throw e; try { return await open(t, p); } catch (x) { throw e; } }
+}
+async function open(t, pw) {
   const o = await load(), message = await o.readMessage({ armoredMessage: t.match(RE)[0] });
   try { const m = (await message.decrypt(undefined, [pw])).unwrapCompressed(), l = m.packets.findPacket(o.enums.packet.literalData); let bytes = new Uint8Array(m.getLiteralData());
     // Als Text gekennzeichnete Nachrichten tragen nach Norm immer CR LF; zurück zu den üblichen Zeilenenden
@@ -32,15 +41,16 @@ async function decrypt(t, pw) {
 }
 /** 25 Zeichen ohne Verwechslungsgefahr (kein 0/O, 1/I/L), rund 120 Bit */
 function suggest() {
-  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = []; const b = new Uint8Array(1);
-  while (r.length < 25) { crypto.getRandomValues(b); if (b[0] < 248) r.push(A[b[0] % 31]); }
+  const r = [], b = new Uint8Array(1);
+  while (r.length < 25) { crypto.getRandomValues(b); if (b[0] < 248) r.push(ABC[b[0] % 31]); }
   return r.join('').replace(/(.{5})(?=.)/g, '$1-');
 }
 /** Hinweis zu schwachen Kennwörtern, '' wenn gut */
 function weak(pw) {
   const n = [...pw].length, u = new Set(pw).size;
   if (n < 12) return 'Kurz: Den Code kann jeder abfotografieren und in Ruhe durchprobieren. Besser sind mindestens 12 Zeichen oder vier zufällige Wörter.';
-  if (u < 6 || /^\d+$/.test(pw)) return 'Leicht zu erraten. Besser verschiedene Zeichen oder vier zufällige Wörter nehmen.'; return '';
+  if (u < 6 || /^\d+$/.test(pw)) return 'Leicht zu erraten. Besser verschiedene Zeichen oder vier zufällige Wörter nehmen.';
+  if (/^[^\d\s]+[\d\W_]{0,8}$/.test(pw) && !tidy(pw + ' ') && !/^[A-Z2-9]{5}-/.test(pw)) return 'Ein Wort mit Zahl oder Zeichen dahinter wird beim Durchprobieren früh erraten. Besser sind vier zufällige Wörter oder „Vorschlagen“.'; return '';
 }
-root.Pgp = { is, encrypt, decrypt, kind, suggest, weak };
+root.Pgp = { is, tidy, encrypt, decrypt, kind, suggest, weak };
 })(window);

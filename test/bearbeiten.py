@@ -28,5 +28,15 @@ with sync_playwright() as p:
     chk('als QR-Code: Maske übernommen',pg.locator('#form').get_by_label('Vorname').input_value()=='Berta' and 'Spitzname' in pg.locator('#form').inner_text() and pg.input_value('#kind')=='contact')
     pg.evaluate("v=>{const i=Core.classify(v),x=actions(v,Core.utf8(v),i,true); x.id='akt2'; document.querySelector('#form').prepend(x)}",VC)
     pg.locator('#akt2').get_by_role('button',name='Bearbeiten').click(); d.get_by_label('Vorname').fill('Carla'); d.get_by_role('button',name='Auf NFC-Chip').click(); chk('auf NFC: landet in der Schreibliste',pg.evaluate("recs.length==1&&Core.decodeText(recs[0].rec.payload).includes('Carla')") and B.is_visible())
+    # Anschrift in einem Feld mit eigenen Umbrüchen und eigenen Bezeichnungen
+    AD='BEGIN:VCARD\r\nVERSION:3.0\r\nN:Muster;Erika;;;\r\nFN:Erika Muster\r\nADR;TYPE=Büro Süd:;;Firma\\nSeeweg 3\\n88000 Ulm\\nDeutschland;;;;\r\nitem1.ADR:Verein\\nWeg 1\\n89000 Ort\r\nitem1.X-ABLabel:Clubheim\r\nURL:https://a.de\r\nEND:VCARD\r\n'
+    pg.evaluate("v=>{recs=[{rec:Core.rec.mime('text/vcard',Core.utf8(v)),title:'Kontakt',sub:''}]; drawNfc();}",AD)
+    B.get_by_role('button',name='bearbeiten').click(); a=d.locator('[data-g=adrs]'); m=a.get_by_label('Anschrift, wie sie erscheinen soll')
+    chk('beide Anschriften mehrzeilig da',m.count()==2 and m.nth(0).input_value()=='Firma\nSeeweg 3\n88000 Ulm\nDeutschland' and m.nth(1).input_value()=='Verein\nWeg 1\n89000 Ort')
+    chk('Bezeichnungen da',a.nth(0).locator('select option:checked').inner_text()=='Büro Süd' and a.nth(1).get_by_role('textbox',name='Eigener Name').input_value()=='Clubheim',a.nth(0).locator('select').inner_text())
+    m.nth(0).scroll_into_view_if_needed(); pg.screenshot(path=S+'anschrift.png'); d.locator('[data-g=urls] input[type=url]').fill('a.de'); d.get_by_role('button',name='Übernehmen').click()
+    chk('nur die Webadresse geändert',pg.evaluate("Core.decodeText(recs[0].rec.payload)").split('\r\n')==AD.replace('https://','').split('\r\n'),pg.evaluate("Core.decodeText(recs[0].rec.payload)"))
+    B.get_by_role('button',name='bearbeiten').click(); a.nth(0).get_by_label('In einem Feld').uncheck(); chk('in Einzelfelder zerlegt',a.nth(0).get_by_label('PLZ').input_value()=='88000' and a.nth(0).get_by_label('Straße').input_value()=='Firma\nSeeweg 3' and a.nth(0).get_by_label('Land').input_value()=='Deutschland')
+    a.nth(0).get_by_label('In einem Feld').check(); chk('und wieder zusammengesetzt',m.nth(0).input_value()=='Firma\nSeeweg 3\n88000 Ulm\nDeutschland'); d.get_by_role('button',name='Abbrechen').click()
     chk('keine Skriptfehler',not er,er); chk('nichts läuft über',pg.evaluate('document.documentElement.scrollWidth')<=384)
 print('ALLE OK' if not bad else f'{bad} FEHLER')

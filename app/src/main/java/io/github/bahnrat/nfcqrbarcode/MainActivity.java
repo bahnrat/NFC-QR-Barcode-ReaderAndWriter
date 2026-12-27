@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         bars();
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(true); /* für die Dateiauswahl */
         s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(false); s.setDomStorageEnabled(false);
-        web.setWebViewClient(new Assets()); web.setWebChromeClient(new Chrome()); web.addJavascriptInterface(new Bridge(), "Native");
+        if (b == null) ShareProvider.clear(this); web.setWebViewClient(new Assets()); web.setWebChromeClient(new Chrome()); web.addJavascriptInterface(new Bridge(), "Native");
         if (b == null) take(getIntent());
         web.loadUrl(BASE + "index.html");
     }

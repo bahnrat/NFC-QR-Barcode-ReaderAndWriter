@@ -16,8 +16,10 @@ import java.io.IOException;
 /** Gibt nur Dateien aus dem eigenen Teilen-Ordner heraus, und nur an Apps, die der Nutzer beim Teilen wählt. */
 public class ShareProvider extends ContentProvider {
     static File dir(Context c) { File d = new File(c.getCacheDir(), "teilen"); d.mkdirs(); return d; }
+    /** Geteilte Dateien nicht länger aufheben als nötig: beim nächsten Teilen und bei jedem Start der App */
+    static void clear(Context c) { File[] old = dir(c).listFiles(); if (old != null) for (File f : old) f.delete(); }
     static Uri put(Context c, String name, byte[] data) throws IOException {
-        File[] old = dir(c).listFiles(); if (old != null) for (File f : old) f.delete();
+        clear(c);
         String n = name.replaceAll("[^A-Za-z0-9._-]", "_");
         FileOutputStream o = new FileOutputStream(new File(dir(c), n));
         try { o.write(data); } finally { o.close(); }

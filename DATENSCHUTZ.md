@@ -1,0 +1,28 @@
+# Datenschutzerklärung für „NFC QR Barcode“
+
+Stand: Version 2.0
+
+**Kurz gesagt:** Die App hat keinen Internetzugriff. Sie sammelt nichts, wertet nichts aus und schickt nichts an den Entwickler oder an andere.
+
+## Berechtigungen
+
+- **Kamera:** zum Lesen von Codes. Sie läuft nur auf der Seite „Scannen“. Bilder und Videos werden nicht gespeichert.
+- **NFC:** zum Lesen und Beschreiben von Chips und Karten, solange die App im Vordergrund ist.
+
+Weitere Berechtigungen verlangt die App nicht, auch keinen Zugriff auf Kontakte, Standort oder Speicher.
+
+## Was auf dem Gerät gespeichert wird
+
+- **Einstellungen**, zum Beispiel der Expertenmodus.
+- **Ein Kennwort**, aber nur, wenn „Zuletzt eingegebenes Kennwort merken“ eingeschaltet ist. Es wird verschlüsselt abgelegt, den Schlüssel dazu verwaltet der Schlüsselspeicher von Android.
+- **Eine Zwischendatei**, wenn ein Inhalt geteilt oder an Kontakte oder Kalender übergeben wird. Sie liegt im geschützten Bereich der App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.
+
+Einen Verlauf gibt es nicht. Gelesene Codes, Chips und Fahrkarten werden nicht aufgehoben. Die App nimmt nicht an der Datensicherung von Android teil. Beim Deinstallieren löscht Android alle Daten der App.
+
+## Weitergabe
+
+Inhalte verlassen die App nur, wenn der Nutzer das selbst auslöst: durch Speichern, Kopieren, Teilen, Öffnen eines Links, Übernehmen in Kontakte oder Kalender oder Schreiben auf einen Chip. Was danach damit geschieht, bestimmt die jeweils gewählte App.
+
+## Fragen
+
+Über die [Issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues) des Projekts. Sie sind öffentlich, deshalb dort bitte keine persönlichen Daten angeben.

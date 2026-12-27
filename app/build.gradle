@@ -15,12 +15,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = 'io.github.bahnrat.nfcqrkrypto'
+        applicationId = 'io.github.bahnrat.nfcqrbarcode'
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = '0.12'
-        manifestPlaceholders = [appLabel: 'NFC QR Krypto']
+        versionCode = 25
+        versionName = '2.0-vorab1'
+        manifestPlaceholders = [appLabel: 'NFC QR Barcode']
     }
 
     signingConfigs {

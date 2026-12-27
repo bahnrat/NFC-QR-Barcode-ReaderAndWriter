@@ -131,19 +131,20 @@ const actions = (text, bytes, info, isText, secret) => {
 };
 /* Verschlüsselte Nachricht: Kennwort erfragen, dann den Inhalt wie gewohnt zeigen. Kennwort und Klartext bleiben nur im Speicher. */
 /* Kennwort merken, nur auf Wunsch. mode: 0 aus, 1 merken, 2 merken und selbst einsetzen */
-const Mem = { mode: () => N && N.pwMode ? N.pwMode() : 0, set: m => N.setPwMode(m), save: pw => { if (pw && Mem.mode() && !N.pwSave(pw)) { Mem.set(0); toast('Dieses Handy kann das Kennwort nicht sicher speichern'); } }, load: () => Mem.mode() ? N.pwLoad() : '' };
+const Mem = { mode: () => N && N.pwMode ? N.pwMode() : 0, set: m => N.setPwMode(m), save: pw => { if (pw && Mem.mode() && !N.pwSave(pw)) { Mem.set(0); toast('Dieses Handy kann das Kennwort nicht sicher speichern'); } }, load: () => Mem.mode() ? N.pwLoad() : '', show: () => !!(N && N.pwShow && N.pwShow()) };
 /* Häkchen auf der Startseite */
 function drawMem() {
-  $('#mem').hidden = !(N && N.pwMode); const m = Mem.mode(); $('#mem-on').checked = m > 0; $('#mem-auto').checked = m > 1; $('#mem-sub').hidden = !m;
+  $('#mem').hidden = !(N && N.pwMode); const m = Mem.mode(); $('#mem-on').checked = m > 0; $('#mem-auto').checked = m > 1; $('#mem-sub').hidden = !m; $('#mem-show').checked = Mem.show();
   $('#mem-t').textContent = !m ? 'Für alle, die immer dasselbe Kennwort nutzen. Es bleibt verschlüsselt auf diesem Handy.' : (Mem.load() ? 'Es ist ein Kennwort gemerkt.' : 'Noch keines gemerkt, das nächste eingegebene wird übernommen.') + ' Wer das entsperrte Handy hat, kann damit alles öffnen. Ausschalten löscht es.';
 }
 $('#mem-on').onchange = e => { Mem.set(e.target.checked ? 1 : 0); drawMem(); }; $('#mem-auto').onchange = e => { Mem.set(e.target.checked ? 2 : 1); drawMem(); };
+$('#mem-show').onchange = e => { N.setPwShow(e.target.checked); pgVis(e.target.checked); npg.show = e.target.checked; };
 const MEMO = 'Das gemerkte Kennwort ist eingetragen.';
 function pgpView(text) {
   const box = h('div', {}, h('p', { class: 'hint' }, 'Nachricht wird geprüft …')), raw = () => h('details', {}, h('summary', {}, 'Verschlüsselter Text'), h('p', { class: 'txt mono' }, text), actions(text, U(text), { kind: 'pgp' }, true));
   Pgp.kind(text).then(k => {
     if (k !== 'kennwort') return box.replaceChildren(h('p', {}, k === 'schluessel' ? 'Diese Nachricht ist für einen bestimmten PGP-Schlüssel verschlüsselt, nicht mit einem Kennwort. Bitte in einer PGP-App wie PGPony oder OpenKeychain öffnen.' : 'Diese PGP-Nachricht ist nicht verschlüsselt. Bitte in einer PGP-App öffnen.'), raw());
-    const pw = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), er = h('p', { class: 'err', role: 'alert' }), go = h('button', { class: 'pri' }, 'Entschlüsseln'), sh = h('button', { type: 'button', onclick: () => { const s = pw.type === 'password'; pw.type = s ? 'text' : 'password'; sh.textContent = s ? 'Verbergen' : 'Anzeigen'; } }, 'Anzeigen');
+    const pw = h('input', { type: Mem.show() ? 'text' : 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), er = h('p', { class: 'err', role: 'alert' }), go = h('button', { class: 'pri' }, 'Entschlüsseln'), sh = h('button', { type: 'button', onclick: () => { const s = pw.type === 'password'; pw.type = s ? 'text' : 'password'; sh.textContent = s ? 'Verbergen' : 'Anzeigen'; } }, Mem.show() ? 'Verbergen' : 'Anzeigen');
     let auto = false;
     const run = async () => {
       er.textContent = ''; if (!pw.value) { er.textContent = 'Bitte das Kennwort eingeben.'; return; } go.disabled = true; go.textContent = 'Einen Moment …';
@@ -342,7 +343,7 @@ function startPgp(key, d, k, pw) {
 }
 const pgSave = () => { if (pgOn()) Mem.save($('#pg-pw').value); };
 $('#pg-pw').onchange = pgSave;
-$('#pg-on').onchange = () => { $('#pg-box').hidden = !$('#pg-on').checked; if ($('#pg-on').checked) { if (!$('#pg-pw').value) { $('#pg-pw').value = Mem.load(); pgVis(false); if ($('#pg-pw').value) toast(MEMO); } } if (!$('#pg-on').checked) { $('#pg-pw').value = ''; $('#pg-hint').textContent = ''; pgc = {}; pgRun = ''; clearTimeout(pgT); } make(); };
+$('#pg-on').onchange = () => { $('#pg-box').hidden = !$('#pg-on').checked; if ($('#pg-on').checked) { if (!$('#pg-pw').value) { $('#pg-pw').value = Mem.load(); pgVis(Mem.show()); if ($('#pg-pw').value) toast(MEMO); } } if (!$('#pg-on').checked) { $('#pg-pw').value = ''; $('#pg-hint').textContent = ''; pgc = {}; pgRun = ''; clearTimeout(pgT); } make(); };
 const pgVis = on => { $('#pg-pw').type = on ? 'text' : 'password'; $('#pg-show').textContent = on ? 'Verbergen' : 'Anzeigen'; };
 $('#pg-show').onclick = () => pgVis($('#pg-pw').type === 'password');
 $('#pg-sug').onclick = () => { $('#pg-pw').value = Pgp.suggest(); pgVis(true); make(); };
@@ -477,7 +478,7 @@ function pgBox() {
     pw.oninput = () => { npg.pw = pw.value; upd(); }; pw.onchange = () => Mem.save(npg.pw); sh.onclick = () => { npg.show = !npg.show; upd(); }; upd();
     box.replaceChildren(h('label', { class: 'f' }, 'Kennwort', pw), h('div', { class: 'row' }, sh, h('button', { type: 'button', onclick: () => { npg.pw = pw.value = Pgp.suggest(); npg.show = true; upd(); } }, 'Vorschlagen')), hint);
   };
-  on.onchange = () => { npg = { on: on.checked, pw: on.checked ? Mem.load() : '', show: false, busy: false }; if (npg.pw) toast(MEMO); drawNfc(); }; inner();
+  on.onchange = () => { npg = { on: on.checked, pw: on.checked ? Mem.load() : '', show: Mem.show(), busy: false }; if (npg.pw) toast(MEMO); drawNfc(); }; inner();
   return h('fieldset', { class: 'grp' }, h('legend', {}, 'Verschlüsselung'), h('label', { class: 'ck' }, on, h('span', {}, 'Mit Kennwort verschlüsseln', h('small', {}, 'Der Chip lässt sich dann nur mit dem Kennwort und dieser App oder einer PGP-App lesen.'))), box);
 }
 async function startWrite() {
@@ -582,7 +583,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.10. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Testfassung mit Verschlüsselung'), h('p', {}, 'Version 0.11. QR-Codes, Strichcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),
   h('h2', {}, 'Fahrkarten'), h('p', {}, 'Die App liest Codes nach UIC 918.3 und UIC 918.9, auch dynamische, und auf der Seite „NFC“ eTicket-Chipkarten nach VDV-KA. Sie prüft keine Unterschrift und keine Echtheit und verändert keine Karte. Barcodes im VDV-Format der Verkehrsverbünde erkennt sie, kann den Inhalt aber ohne die Schlüssel des VDV eTicket Service nicht zeigen.'),

@@ -43,7 +43,10 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         nfc = new Nfc(this, new Nfc.Out() { public void send(JSONObject o) { js("onNfc", o); } });
-        web = new WebView(this); setContentView(web);
+        web = new WebView(this) {
+            /** Die Tastatur soll sich Eingaben nicht merken, auch nicht bei sichtbaren Kennwörtern (IME_FLAG_NO_PERSONALIZED_LEARNING). */
+            @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo i) { android.view.inputmethod.InputConnection c = super.onCreateInputConnection(i); i.imeOptions |= 0x1000000; return c; }
+        }; setContentView(web);
         bars();
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(true); /* für die Dateiauswahl */
         s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(false); s.setDomStorageEnabled(false);
@@ -152,6 +155,8 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         private final Vault vault = new Vault(MainActivity.this);
+        @JavascriptInterface public boolean pwShow() { return getPreferences(MODE_PRIVATE).getBoolean("klartext", false); }
+        @JavascriptInterface public void setPwShow(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("klartext", on).apply(); }
         @JavascriptInterface public int pwMode() { return vault.mode(); }
         @JavascriptInterface public void setPwMode(int m) { vault.mode(m); }
         @JavascriptInterface public boolean pwSave(String pw) { return vault.save(pw); }

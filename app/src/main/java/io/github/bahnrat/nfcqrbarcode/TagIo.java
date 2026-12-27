@@ -24,6 +24,12 @@ public abstract class TagIo {
     public static class Locked extends TagException {
         public Locked(boolean started) { super("Dieser Chip ist gesperrt. Er lässt sich lesen, aber nicht beschreiben, weil er schreibgeschützt oder mit einem Kennwort gesichert ist. " + (started ? "Ein Teil wurde schon geschrieben, der bisherige Inhalt ist möglicherweise nicht mehr vollständig." : "Der bisherige Inhalt ist unverändert.")); }
     }
+    public static class Password extends Locked {
+        public Password() { super(false); }
+        @Override public String getMessage() { return "Dieser Chip ist mit einem Kennwort gegen Beschreiben geschützt. Lesen geht, schreiben nicht. Der bisherige Inhalt ist unverändert. Aufheben lässt sich der Schutz mit der App, mit der er eingerichtet wurde."; }
+    }
+    /** Kennwortschutz, soweit der Chip ihn verrät: 1 ja, 0 nein, -1 nicht erkennbar. Erst nach dem Lesen aufrufen, eine Ablehnung kann die Verbindung kosten. */
+    public int password() throws IOException { return 0; }
     /** Stelle, an der gerade geschrieben wird, -1 sonst. Bricht es immer an derselben Stelle ab, ist es kein Wackelkontakt. */
     public int storing = -1; public boolean stored = false;
 
@@ -168,7 +174,7 @@ public abstract class TagIo {
             read(); capacityFromArea();
         }
         private String name(byte[] v) {
-            int p = u(v[2]), maj = u(v[4]), sz = u(v[6]);
+            int p = u(v[2]), maj = u(v[4]), sz = u(v[6]); if (u(v[1]) == 4 && (p == 3 || p == 4) && u(v[3]) != 5) config(sz);
             if (p == 4 && maj >= 1 && sz == 0x0F && u(v[3]) != 5) return "NTAG213";
             if (p == 4 && sz == 0x11) return "NTAG215";
             if (p == 4 && sz == 0x13 && u(v[3]) != 5) return "NTAG216";
@@ -178,6 +184,17 @@ public abstract class TagIo {
             if (p == 4 && sz == 0x0E) return "NTAG212";
             if (p == 3) return "MIFARE Ultralight EV1";
             return "Typ 2";
+        }
+        /** Konfigurationsseite; ihr Byte 3 (AUTH0) nennt die erste Seite, für die ein Kennwort nötig ist. */
+        private int cfg = 0, lastUser = 0;
+        private void config(int sz) {
+            int[][] t = {{0x0B, 16, 15}, {0x0E, 37, 35}, {0x0F, 41, 39}, {0x11, 131, 129}, {0x13, 227, 225}};
+            for (int[] x : t) if (x[0] == sz) { cfg = x[1]; lastUser = x[2]; }
+        }
+        @Override public int password() throws IOException {
+            if (i2c2k || cfg == 0) return -1;
+            byte[] r = link.xfer(b(0x30, cfg)); if (r.length < 16) throw new IOException("Konfiguration nicht lesbar");
+            return u(r[3]) <= lastUser ? 1 : 0;
         }
         private void mark(int from, int n) {
             if (from < 0) { n += from; from = 0; } if (n <= 0) return;

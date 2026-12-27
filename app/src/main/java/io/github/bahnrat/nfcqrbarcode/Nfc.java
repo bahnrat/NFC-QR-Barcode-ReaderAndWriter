@@ -71,7 +71,7 @@ class Nfc implements NfcAdapter.ReaderCallback {
         if (ndef != null && "read".equals(mode)) { // Android hat schon gelesen; noch einmal lesen wäre nur eine Fehlerquelle
             JSONObject r = ev("tag"); StringBuilder tl = new StringBuilder(); for (String s : t.getTechList()) { if (tl.length() > 0) tl.append(", "); tl.append(s.substring(s.lastIndexOf('.') + 1)); }
             put(r, "uid", hex(t.getId(), ":")); put(r, "techs", tl.toString()); put(r, "mode", "read"); put(r, "formatted", true); put(r, "ndef", b64(ndef));
-            Ndef n = Ndef.get(t); if (n != null) { put(r, "type", kind(n.getType())); put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); }
+            Ndef n = Ndef.get(t); if (n != null) { put(r, "type", kind(n.getType())); put(r, "cap", n.getMaxSize()); put(r, "ro", !n.isWritable()); if (n.isWritable()) put(r, "unsure", true); } // ein Kennwort sieht Android nicht
             settled(t.getId()); handedAt = lastFound = System.currentTimeMillis(); out.send(r); return;
         } final long at = System.currentTimeMillis();
         new Thread(new Runnable() { public void run() { try { Thread.sleep(500); } catch (InterruptedException e) { return; } if (!busy && lastFound < at) onTagDiscovered(t); } }, "nfc-uebergabe").start();
@@ -201,11 +201,15 @@ class Nfc implements NfcAdapter.ReaderCallback {
                 put(r, "type", io.detail); put(r, "raw", true);
                 if ("write".equals(m)) {
                     if (!io.formatted && !mayFormat) throw new NeedFormat();
-                    int before = io.formatted ? 1 : 0; io.write(data);
+                    int before = io.formatted ? 1 : 0; if (io.formatted && io.writable && guarded(io) > 0) throw new TagIo.Password();
+                    io.write(data);
                     byte[] back = io.read(); // Gegenlesen
                     if (!Arrays.equals(back, data)) throw new TagIo.TagException("Beim Gegenlesen stimmt der Inhalt nicht. Bitte noch einmal schreiben.");
                     put(r, "written", data.length); if (before == 0) put(r, "formattedNow", true);
-                } else put(r, "ndef", Base64.encodeToString(io.read(), Base64.NO_WRAP));
+                } else {
+                    put(r, "ndef", Base64.encodeToString(io.read(), Base64.NO_WRAP));
+                    if (io.formatted && io.writable) { int g = guarded(io); if (g > 0) { io.writable = false; put(r, "pw", true); } else if (g < 0) put(r, "unsure", true); }
+                }
                 put(r, "cap", io.capacity); put(r, "ro", !io.writable); put(r, "formatted", io.formatted);
             } else {
                 Ndef n = Ndef.get(tag);
@@ -256,6 +260,11 @@ class Nfc implements NfcAdapter.ReaderCallback {
             if (viaAndroid && !"lock".equals(m)) watch(tag, tech);
             else if (tech != null) try { tech.close(); } catch (Exception e) { /* egal */ }
         }
+    }
+    /** Kennwortschutz prüfen, ohne dass ein Fehlschlag das Ergebnis verdirbt. */
+    private int guarded(TagIo io) {
+        try { int g = io.password(); log("Kennwortschutz: " + (g > 0 ? "ja" : g == 0 ? "nein" : "nicht erkennbar")); return g; }
+        catch (IOException e) { log("Kennwortschutz nicht lesbar: " + e); try { io.link.reset(); } catch (IOException x) { /* meldet sich beim nächsten Schritt */ } return -1; }
     }
     private static String where(Exception e) { StringBuilder b = new StringBuilder(); int n = 0; for (StackTraceElement x : e.getStackTrace()) if (n++ < 4) b.append(b.length() > 0 ? " < " : "").append(x.getMethodName()).append(':').append(x.getLineNumber()); return b.toString(); }
     private static JSONObject copy(JSONObject o, String ev) { try { JSONObject c = new JSONObject(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); c.put(k, o.get(k)); } c.put("ev", ev); return c; } catch (org.json.JSONException e) { return o; } }

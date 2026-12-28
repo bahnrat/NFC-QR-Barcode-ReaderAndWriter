@@ -12,6 +12,7 @@
     <button data-go="make"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6"/></svg><strong>Code erstellen</strong><small>Text, Kontakt, WLAN und mehr</small></button>
     <button data-go="read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg><strong>NFC lesen</strong><small>Chip oder Karte auflegen</small></button>
     <button data-go="write"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><strong>NFC schreiben</strong><small>Inhalt auf einen Chip bringen</small></button>
+    <button data-go="box" class="wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM3 4h18v5H3zM10 13h4"/></svg><span><strong>Ablage</strong><small>Aufgehobene Inhalte wieder verwenden</small></span></button>
   </div>
   <p class="hint">Eine Karte lässt sich auch gleich hier auflegen, sie wird dann sofort gelesen.</p>
   <label class="ck exp"><input type="checkbox" id="adv"><span>Expertenmodus<small>Alle Codearten und Einstellungen, NFC-Chips sperren</small></span></label>
@@ -56,6 +57,7 @@
   <div class="seg" role="tablist"><button data-m="read" class="on">Lesen</button><button data-m="write">Schreiben</button><button data-m="lock" id="b-lock" hidden>Sperren</button></div>
   <div id="nfcbody"></div>
 </section>
+<section id="p-box" class="page" hidden></section>
 <section id="p-info" class="page" hidden></section>
 </main>
 <nav><button data-p="home" class="on"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/></svg>Start</button>
@@ -64,5 +66,5 @@
 <button data-p="nfc"><svg viewBox="0 0 24 24"><path d="M6 8.5a8 8 0 0 1 0 7M10 6a13 13 0 0 1 0 12M14 3.5a18 18 0 0 1 0 17"/></svg>NFC</button>
 <button data-p="info"><svg viewBox="0 0 24 24"><path d="M12 11v6M12 7v.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>Info</button></nav>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
-<script src="zint.js"></script><script src="zxing.js"></script><script src="core.js"></script><script src="pgp.js"></script><script src="tickets.js"></script><script src="symbols.js"></script><script src="app.js"></script>
+<script src="zint.js"></script><script src="zxing.js"></script><script src="core.js"></script><script src="pgp.js"></script><script src="tickets.js"></script><script src="symbols.js"></script><script src="app.js"></script><script src="ablage.js"></script>
 </body></html>

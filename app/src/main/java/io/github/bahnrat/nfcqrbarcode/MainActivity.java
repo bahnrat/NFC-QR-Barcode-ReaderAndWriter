@@ -155,6 +155,9 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         private final Vault vault = new Vault(MainActivity.this);
+        private final Box box = new Box(MainActivity.this);
+        @JavascriptInterface public String boxLoad() { return box.load(); }
+        @JavascriptInterface public boolean boxSave(String s) { return box.save(s); }
         @JavascriptInterface public boolean pwShow() { return getPreferences(MODE_PRIVATE).getBoolean("klartext", false); }
         @JavascriptInterface public void setPwShow(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("klartext", on).apply(); }
         @JavascriptInterface public int pwMode() { return vault.mode(); }

@@ -15,15 +15,15 @@ const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file',
 /* ================= Navigation ================= */
 let page = 'home';
 function go(p) {
-  if (p === 'home') drawMem(); if (p !== 'nfc') disarm();
-  page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-current', b.dataset.p === p ? 'page' : 'false'); });
+  if (p === 'home') drawMem(); if (p === 'box') { page = p; Box.enter(); } if (p !== 'nfc') disarm();
+  page = p; $$('.page').forEach(e => e.hidden = e.id !== 'p-' + p); $$('nav button').forEach(b => { const on = b.dataset.p === (p === 'box' ? 'home' : p); b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
   $('main').scrollTop = 0; stopPlay();
   if (p === 'scan') { if (!shown) startCam(); } else stopCam();
   if (p === 'nfc') nfcMode(nmode); else if (N) N.nfc(p === 'make' ? 'idle' : 'read', ''); // auch auf anderen Seiten anlassen, sonst übernimmt Android die Karte
 }
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.p));
 $$('.tiles button').forEach(b => b.onclick = () => { const g = b.dataset.go; if (g === 'read' || g === 'write') { nmode = g; nerr = ''; go('nfc'); } else go(g); });
-window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (page !== 'home') { go('home'); return true; } return false; };
+window.onBack = () => { if (dlg.open) { closeDlg(); return true; } if (Box.back()) return true; if (page !== 'home') { go('home'); return true; } return false; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else if (page === 'scan' && !shown) startCam(); });
 window.onNativeResume = () => { if (page === 'nfc') nfcStatus(); };
 
@@ -186,7 +186,7 @@ function resultCard(r) {
   const mk = (r.extra || '').match(/"DataMask":(\d)/); if (mk) rows.push(['Maskenmuster', mk[1]]);
   if (r.isInverted) rows.push(['Farben', 'invertiert']); if (r.isMirrored) rows.push(['Lage', 'gespiegelt']);
   if (Tickets.detect(r.bytes)) return ticketCard(r, rows, fn);
-  return h('article', { class: 'res' }, h('h2', {}, gs1 ? 'GS1-Daten' : info.label), h('p', { class: 'fmt' }, fn), info.kind === 'pgp' ? pgpView(r.text) : [contentView(r.text, r.bytes, info, isText), actions(r.text, r.bytes, info, isText)],
+  return h('article', { class: 'res' }, h('h2', {}, gs1 ? 'GS1-Daten' : info.label), h('p', { class: 'fmt' }, fn), info.kind === 'pgp' ? pgpView(r.text) : [contentView(r.text, r.bytes, info, isText), actions(r.text, r.bytes, info, isText)], isText && h('div', { class: 'row' }, Box.btn({ x: r.text })),
     h('details', {}, h('summary', {}, 'Technische Angaben'), h('table', {}, rows.filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, String(x[1]))))), isText && h('p', { class: 'txt mono', style: 'margin-top:10px' }, Core.hex(r.bytes.subarray(0, 256)) + (r.bytes.length > 256 ? ' …' : ''))));
 }
 
@@ -274,6 +274,7 @@ function contactForm(box, onchange) {
 }
 /* Gelesenen Kontakt ändern. Ohne save: neuer Code oder Chip; mit save: zurück an die aufrufende Stelle */
 function editContact(text, save) {
+  save = save || Box.editing(text);
   const old = vcState, st = Core.editCard(text); if (!st) return toast('Der Kontakt lässt sich nicht bearbeiten');
   vcState = st; const box = h('div'), er = h('p', { class: 'err', role: 'alert' }), f = contactForm(box, () => { er.textContent = ''; }); vcState = old;
   const use = (n, fn, p) => h('button', { class: p ? 'pri' : '', onclick: () => { const t = f.get().text; if (!t) { er.textContent = 'Der Kontakt ist leer.'; return; } closeDlg(); fn(t); } }, n);
@@ -549,7 +550,7 @@ function drawNfc() {
       nenc = null; k.push(h('h2', {}, 'Inhalt für den Chip')); if (!recs.length) k.push(h('p', { class: 'hint' }, 'Noch leer. Ein Chip kann mehrere Einträge tragen, viele Handys werten nur den ersten aus.'));
       recs.forEach((r, i) => k.push(h('div', { class: 'item' }, h('div', {}, r.title, h('small', {}, r.sub)), isVc(r.rec) && h('button', { onclick: () => editContact(Core.decodeText(r.rec.payload), t => { recs[i] = mkRec('vcf', { bytes: U(t) }); drawNfc(); }), 'aria-label': r.title + ' bearbeiten' }, 'Bearbeiten'), h('button', { onclick: () => { recs.splice(i, 1); drawNfc(); }, 'aria-label': r.title + ' entfernen' }, 'Entfernen'))));
       if (recs.length) { const open = recs.some(r => !isPgp(r)), enc = npg.on && open, n = enc ? recs.reduce((s, r) => s + (isPgp(r) ? r.rec.payload.length + 40 : r.rec.payload.length + 160), 0) : ndef().length, c = CHIPS.find(x => x[1] >= n); k.push(h('p', { class: 'meta' }, (enc ? `Verschlüsselt höchstens etwa ${kb(n)}. ` : `Zusammen ${kb(n)}. `) + (c ? `Passt auf ${c[0]} oder größer.` : 'Dafür braucht es einen Chip mit mehr als 8 KB, etwa DESFire EV3 16K.'))); if (open) k.push(pgBox()); }
-      k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), h('button', { class: 'pri', disabled: !recs.length || npg.busy, onclick: startWrite }, npg.busy ? 'Wird verschlüsselt …' : 'Auf Chip schreiben')));
+      k.push(h('div', { class: 'row' }, h('button', { onclick: addRec }, 'Eintrag hinzufügen'), recs.length > 0 && Box.btn({ nd: Core.b64enc(Core.buildNdef(recs.map(r => r.rec))) }), h('button', { class: 'pri', disabled: !recs.length || npg.busy, onclick: startWrite }, npg.busy ? 'Wird verschlüsselt …' : 'Auf Chip schreiben')));
     }
   }
   if (nmode === 'lock') {
@@ -565,16 +566,19 @@ function kaCards(e) {
     t.log.length ? h('details', {}, h('summary', {}, `Logbuch der Karte (${t.log.length})`), h('p', { class: 'hint' }, 'Vorgänge wie Ausgabe und Kontrollen, die die Karte selbst gespeichert hat.'), tbl(t.log)) : '', h('details', {}, h('summary', {}, 'Alle Felder'), h('pre', { class: 'grid wrap' }, t.raw)),
     h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nur gelesen, nicht auf Echtheit geprüft.'), h('div', { class: 'row' }, h('button', { onclick: () => copy(txt, true) }, 'Kopieren')))];
 }
-function tagCards(e) {
-  const c = e.recs.map(r => { const d = Core.describe(r); if (d.pgp) return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), pgpView(Pgp.armor(r.payload)));
+function recCards(l) {
+  return l.map(r => { const d = Core.describe(r); if (d.pgp) return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), pgpView(Pgp.armor(r.payload)));
     const isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
     if (info.kind === 'pgp') return h('article', { class: 'res' }, h('h2', {}, info.label), h('p', { class: 'fmt' }, kb(d.size)), pgpView(d.text));
     const v = /^image\//.test(d.mime || '') ? h('img', { src: `data:${d.mime};base64,${Core.b64enc(r.payload)}`, style: 'max-width:100%;border-radius:6px', alt: 'Bild vom Chip' }) : contentView(d.text || '', b, info, isT); return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), v, a); });
+}
+function tagCards(e) {
+  const c = recCards(e.recs);
   if (e.ka) { try { c.push(...kaCards(e)); } catch (x) { c.push(h('p', { class: 'err' }, 'Die Fahrkarte ist erkannt, lässt sich aber nicht deuten: ' + x.message)); } }
   if (!c.length && !nerr) c.push(h('p', {}, e.formatted ? 'Der Chip ist leer.' : 'Auf dem Chip sind keine NDEF-Daten.' + (/MifareClassic|IsoDep/.test(e.techs) ? ' Das ist bei Firmen-, Zutritts- und Kantinenkarten normal. Solche Karten bitte nicht beschreiben.' : e.raw || e.canFormat ? ' Er lässt sich beim Schreiben einrichten.' : '')));
   const used = e.bytes ? e.bytes.length : 0;
   c.push(h('article', { class: 'res' }, h('h2', {}, 'Chip'), h('table', {}, [['Art', e.type], ['Seriennummer', e.uid], ['Speicher', e.cap > 0 ? `${used} von ${e.cap} Byte belegt` : ''], ['Schreibschutz', e.formatted && e.ro != null ? (e.pw ? 'ja, mit Kennwort' : e.ro ? 'ja' : e.unsure ? 'nicht erkennbar' : 'nein') : ''], ['Techniken', e.techs]].filter(x => x[1]).map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))),
-    e.recs.length ? h('div', { class: 'row' }, h('button', { onclick: () => { recs = e.recs.map(r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; }); nres = null; nfcMode('write'); } }, 'Inhalt auf anderen Chip kopieren')) : ''));
+    e.recs.length ? h('div', { class: 'row' }, h('button', { onclick: () => { recs = e.recs.map(r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; }); nres = null; nfcMode('write'); } }, 'Inhalt auf anderen Chip kopieren'), Box.btn({ nd: Core.b64enc(Core.buildNdef(e.recs)) })) : ''));
   return c;
 }
 const NK = ['contact', 'vcf', 'url', 'text', 'wifi', 'tel', 'mail', 'sms', 'geo', 'event', 'file', 'app'];
@@ -608,7 +612,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Vorabversion zum Testen'), h('p', {}, 'Version 2.0-vorab4. QR-Codes, Barcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, speichert keinen Verlauf und enthält weder Werbung noch Auswertung. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('p', {}, 'Beim Teilen und beim Übernehmen in Kontakte oder Kalender bekommt die gewählte App den Inhalt. Eine dafür nötige Zwischendatei liegt im geschützten Bereich dieser App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Vorabversion zum Testen'), h('p', {}, 'Version 2.0-vorab5. QR-Codes, Barcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, führt keinen Verlauf und enthält weder Werbung noch Auswertung. Aufgehoben wird nur, was von Hand in die Ablage gelegt wird, und das verschlüsselt. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('p', {}, 'Beim Teilen und beim Übernehmen in Kontakte oder Kalender bekommt die gewählte App den Inhalt. Eine dafür nötige Zwischendatei liegt im geschützten Bereich dieser App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Verschlüsselte Inhalte'), h('p', {}, 'QR-Codes und NFC-Einträge lassen sich mit einem Kennwort verschlüsseln (OpenPGP, AES-256). Lesen kann sie jede App, die OpenPGP mit Kennwort beherrscht. Wer das Kennwort vergisst, kommt nicht mehr an den Inhalt, auch der Entwickler kann dann nicht helfen. Für Notfalldaten ist das nichts, die müssen Ersthelfer ohne Kennwort lesen können.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen. Damit Anschriften in den Kontakten mehrzeilig ankommen, zuerst diese App öffnen, dann den Chip auflegen und „In Kontakte übernehmen“ wählen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),

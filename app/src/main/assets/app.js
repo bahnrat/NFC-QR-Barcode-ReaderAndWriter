@@ -126,7 +126,7 @@ const actions = (text, bytes, info, isText, secret) => {
   if (info.kind === 'wifi') A('Kennwort kopieren', () => copy(info.pass, true), 1);
   if (isText) A('Kopieren', () => copy(text, secret || info.kind === 'otp' || info.kind === 'wifi'));
   const ext = info.kind === 'vcard' ? ['vcf', 'text/x-vcard'] : info.kind === 'ics' ? ['ics', 'text/calendar'] : isText ? ['txt', 'text/plain'] : ['bin', 'application/octet-stream'];
-  A('Speichern', () => save('Inhalt.' + ext[0], ext[1], bytes)); A('Teilen', () => share('Inhalt.' + ext[0], ext[1], bytes));
+  A('Speichern', () => save(Box.fname() + '.' + ext[0], ext[1], bytes)); A('Teilen', () => share(Box.fname() + '.' + ext[0], ext[1], bytes));
   if (isText && !secret) { A('Neuer Code', () => toMake(text)); A('Auf NFC', () => toNfc(text)); }
   return h('div', { class: 'row' }, b);
 };
@@ -490,7 +490,7 @@ async function lockRecs(pw) {
   const out = [];
   for (const r of recs) {
     if (isPgp(r)) { out.push(r.rec); continue; } const d = Core.describe(r.rec);
-    out.push(pgpRec(await Pgp.encrypt(d.text == null ? { bytes: r.rec.payload, name: 'Inhalt.' + (d.ext || 'bin') } : /vcard/.test(d.mime || '') ? { bytes: r.rec.payload, name: 'Kontakt.vcf' } : { text: d.text }, pw, true)));
+    out.push(pgpRec(await Pgp.encrypt(d.text == null ? { bytes: r.rec.payload, name: Box.fname() + '.' + (d.ext || 'bin') } : /vcard/.test(d.mime || '') ? { bytes: r.rec.payload, name: 'Kontakt.vcf' } : { text: d.text }, pw, true)));
   }
   return out;
 }
@@ -568,7 +568,7 @@ function kaCards(e) {
 }
 function recCards(l) {
   return l.map(r => { const d = Core.describe(r); if (d.pgp) return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), pgpView(Pgp.armor(r.payload)));
-    const isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share('Inhalt.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
+    const isT = d.text != null, info = isT ? Core.classify(d.text) : { kind: 'bin' }, b = isT ? U(d.text) : r.payload; let a = actions(d.text || '', /vcard/.test(d.mime || '') ? r.payload : b, info, isT); if (!isT) a = h('div', { class: 'row' }, h('button', { onclick: () => save(Box.fname() + '.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Speichern'), h('button', { onclick: () => share(Box.fname() + '.' + (d.ext || 'bin'), d.mime || 'application/octet-stream', r.payload) }, 'Teilen'));
     if (info.kind === 'pgp') return h('article', { class: 'res' }, h('h2', {}, info.label), h('p', { class: 'fmt' }, kb(d.size)), pgpView(d.text));
     const v = /^image\//.test(d.mime || '') ? h('img', { src: `data:${d.mime};base64,${Core.b64enc(r.payload)}`, style: 'max-width:100%;border-radius:6px', alt: 'Bild vom Chip' }) : contentView(d.text || '', b, info, isT); return h('article', { class: 'res' }, h('h2', {}, d.title), h('p', { class: 'fmt' }, kb(d.size)), v, a); });
 }
@@ -612,7 +612,7 @@ window.onIncoming = () => {
 
 /* ================= Info ================= */
 const LIC = `Zint 2.15 – Copyright © Robin Stuart und Mitwirkende, BSD-3-Clause. Für FNC1 an zweiter Stelle angepasst.\nzxing-cpp – ZXing-Autoren und Mitwirkende, Apache-Lizenz 2.0.\nzxing-wasm – Ze-Zheng Wu, MIT-Lizenz.\nOpenPGP.js – OpenPGP.js-Mitwirkende, LGPL-3.0-Lizenz.\ndosipas-ts – Théophile Helleboid, MIT-Lizenz (mit asn1-per-ts, MIT).\nFeldaufbau der DB-Tickets nach uic-918-3, MIT-Lizenz.\nFeldaufbau der Chipkarten nach parse-vdv-chipcard, Christian Zietz, MIT-Lizenz.\nBahnhofsnamen: Deutsche Bahn, Open Data, CC BY 4.0 (über db-stations).`;
-$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Vorabversion zum Testen'), h('p', {}, 'Version 2.0-vorab5. QR-Codes, Barcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, führt keinen Verlauf und enthält weder Werbung noch Auswertung. Aufgehoben wird nur, was von Hand in die Ablage gelegt wird, und das verschlüsselt. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('p', {}, 'Beim Teilen und beim Übernehmen in Kontakte oder Kalender bekommt die gewählte App den Inhalt. Eine dafür nötige Zwischendatei liegt im geschützten Bereich dieser App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
+$('#p-info').append(h('h1', {}, 'NFC QR Barcode'), h('p', { class: 'meta' }, 'Vorabversion zum Testen'), h('p', {}, 'Version 2.0-vorab6. QR-Codes, Barcodes, Fahrkarten und NFC in einer App.'), h('h2', {}, 'Datenschutz'), h('p', {}, 'Die App hat keine Internet-Berechtigung, führt keinen Verlauf und enthält weder Werbung noch Auswertung. Aufgehoben wird nur, was von Hand in die Ablage gelegt wird, und das verschlüsselt. Ein Kennwort merkt sie sich nur, wenn das eingeschaltet ist, und dann verschlüsselt über den Schlüsselspeicher von Android. Die Kamera läuft nur auf der Seite „Scannen“. NFC ist an, solange die App im Vordergrund ist, damit Android die Karte nicht an eine andere App gibt.'), h('p', {}, 'Beim Teilen und beim Übernehmen in Kontakte oder Kalender bekommt die gewählte App den Inhalt. Eine dafür nötige Zwischendatei liegt im geschützten Bereich dieser App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.'), h('div', { class: 'row' }, h('button', { onclick: nfcLog }, 'NFC-Protokoll')),
   h('h2', {}, 'Verschlüsselte Inhalte'), h('p', {}, 'QR-Codes und NFC-Einträge lassen sich mit einem Kennwort verschlüsseln (OpenPGP, AES-256). Lesen kann sie jede App, die OpenPGP mit Kennwort beherrscht. Wer das Kennwort vergisst, kommt nicht mehr an den Inhalt, auch der Entwickler kann dann nicht helfen. Für Notfalldaten ist das nichts, die müssen Ersthelfer ohne Kennwort lesen können.'),
   h('h2', {}, 'Große Kontakte auf NFC'), h('p', {}, 'NFC QR Barcode liest Typ 2, Typ 4 und Typ 5 blockweise direkt vom Chip, auch mit langen Längenangaben. Nach dem Schreiben wird der Inhalt gegengelesen. Damit Anschriften in den Kontakten mehrzeilig ankommen, zuerst diese App öffnen, dann den Chip auflegen und „In Kontakte übernehmen“ wählen.'),
   h('h2', {}, 'Große Kontakte als QR-Code'), h('p', {}, 'Was nicht in einen QR-Code passt, wird nach Norm auf bis zu 16 Codes verteilt. NFC QR Barcode setzt sie beim Scannen wieder zusammen. Viele andere Apps können das nicht und zeigen dann nur Bruchstücke.'),

@@ -15,7 +15,7 @@ Weitere Berechtigungen verlangt die App nicht, auch keinen Zugriff auf Kontakte,
 
 - **Einstellungen**, zum Beispiel der Expertenmodus.
 - **Ein Kennwort**, aber nur, wenn „Zuletzt eingegebenes Kennwort merken“ eingeschaltet ist. Es wird verschlüsselt abgelegt, den Schlüssel dazu verwaltet der Schlüsselspeicher von Android.
-- **Die Ablage**, aber nur, was der Nutzer selbst mit „In Ablage“ hineinlegt. Sie ist immer verschlüsselt, den Schlüssel verwaltet der Schlüsselspeicher von Android. Wahlweise kommt ein eigenes Kennwort dazu, das die App nicht speichert. Einträge lassen sich einzeln oder alle zusammen löschen.
+- **Die Ablage**, aber nur, was der Nutzer selbst mit „In Ablage“ hineinlegt. Sie ist immer verschlüsselt, den Schlüssel verwaltet der Schlüsselspeicher von Android. Wahlweise kommt ein eigenes Kennwort dazu, das die App nicht speichert. Einträge lassen sich einzeln oder alle zusammen löschen. Eine Sicherung entsteht nur auf Wunsch, als mit Kennwort verschlüsselte Datei an einem Ort, den der Nutzer wählt.
 - **Eine Zwischendatei**, wenn ein Inhalt geteilt oder an Kontakte oder Kalender übergeben wird. Sie liegt im geschützten Bereich der App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.
 
 Einen Verlauf gibt es nicht. Gelesene Codes, Chips und Fahrkarten werden nicht von selbst aufgehoben. Die App nimmt nicht an der Datensicherung von Android teil. Beim Deinstallieren löscht Android alle Daten der App.

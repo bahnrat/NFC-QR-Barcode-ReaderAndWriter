@@ -1,4 +1,4 @@
-/* Ablage: gelesene Inhalte von Hand aufheben und später auf Chips schreiben. Gespeichert wird nur in der App (Box.java), immer verschlüsselt;
+/* NFC-Datenbank: gelesene Inhalte von Hand aufheben und später auf Chips schreiben. Gespeichert wird nur in der App (Box.java), immer verschlüsselt;
    mit Kennwort kommt OpenPGP darüber. Von selbst landet hier nichts. */
 const Box = (() => {
   const MAX = 100, LIMIT = 2e6; let items = null, pw = '', cur = null, away = 0, line = Promise.resolve();
@@ -12,11 +12,11 @@ const Box = (() => {
   function shut() { if (pw) { items = null; pw = ''; cur = null; if (page === 'box') { closeDlg(); draw(); } } }
   /* Änderungen nacheinander; erst wenn gespeichert ist, gilt der neue Stand */
   const put = (change, p) => line = line.then(async () => {
-    if (!items) { toast('Die Ablage hat sich inzwischen geschlossen'); return false; } const use = p == null ? pw : p, next = change(items.slice()), s = JSON.stringify({ v: 1, items: next });
-    if (next.length > MAX || s.length > LIMIT) { toast('Die Ablage ist voll'); return false; }
+    if (!items) { toast('Die Datenbank hat sich inzwischen geschlossen'); return false; } const use = p == null ? pw : p, next = change(items.slice()), s = JSON.stringify({ v: 1, items: next });
+    if (next.length > MAX || s.length > LIMIT) { toast('Die Datenbank ist voll'); return false; }
     let out = !next.length && !use ? '' : s; if (use) out = 'PGP:' + Core.b64enc(await Pgp.encrypt({ text: s }, use, true));
-    if (!store(out)) { toast('Speichern in der Ablage hat nicht geklappt'); return false; } items = next; pw = use; return true;
-  }).catch(() => { toast('Speichern in der Ablage hat nicht geklappt'); return false; });
+    if (!store(out)) { toast('Speichern in der Datenbank hat nicht geklappt'); return false; } items = next; pw = use; return true;
+  }).catch(() => { toast('Speichern in der Datenbank hat nicht geklappt'); return false; });
 
   const rc = r => { const d = Core.describe(r); return { rec: r, title: d.title, sub: kb(d.size) }; };
   const list = it => Core.parseNdef(Core.b64dec(it.nd)), bytes = it => it.nd ? Core.b64dec(it.nd).length : U(it.x).length;
@@ -28,24 +28,24 @@ const Box = (() => {
   }
   const kindOf = it => { if (it.nd) { const l = list(it); return l.length > 1 ? l.length + ' Einträge' : Core.describe(l[0]).title; } return Core.classify(it.x).label || 'Text'; };
 
-  /* Kennwortfrage; then läuft, sobald die Ablage offen ist */
+  /* Kennwortfrage; then läuft, sobald die Datenbank offen ist */
   function open(then) {
     const s = state(); if (s === 'offen') return then(); if (s === 'defekt') { go('box'); return; }
     const f = h('input', { type: Mem.show() ? 'text' : 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), er = h('p', { class: 'err', role: 'alert' }), b = h('button', { class: 'pri' }, 'Öffnen');
     b.onclick = async () => { if (!f.value) return; b.disabled = true; er.textContent = ''; try { await unlock(f.value); closeDlg(); then(); } catch (e) { er.textContent = 'Das Kennwort stimmt nicht.'; b.disabled = false; f.select(); } };
-    f.onkeydown = e => { if (e.key === 'Enter') b.click(); }; ask(h('h2', {}, 'Ablage öffnen'), h('label', { class: 'f' }, 'Kennwort der Ablage', f), er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), b));
+    f.onkeydown = e => { if (e.key === 'Enter') b.click(); }; ask(h('h2', {}, 'NFC-Datenbank öffnen'), h('label', { class: 'f' }, 'Kennwort der Datenbank', f), er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), b));
   }
   function name(title, val, ok) {
     const i = h('input', { type: 'text', value: val, maxlength: 60 }), b = h('button', { class: 'pri', onclick: () => { const v = i.value.trim(); if (v) { closeDlg(); ok(v); } else i.focus(); } }, 'Speichern'); i.onkeydown = e => { if (e.key === 'Enter') b.click(); };
     ask(h('h2', {}, title), h('label', { class: 'f' }, 'Name', i), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), b)); i.select();
   }
   /* it: {nd} mit der NDEF-Nachricht eines Chips oder {x} mit dem Text eines Codes */
-  const add = it => open(() => name('In die Ablage legen', guess(it), async n => { if (await put(l => [{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n, t: Date.now(), ...it }, ...l])) toast('Liegt in der Ablage'); if (page === 'box') draw(); }));
+  const add = it => open(() => name('In NFC-Datenbank speichern', guess(it), async n => { if (await put(l => [{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n, t: Date.now(), ...it }, ...l])) toast('In der NFC-Datenbank gespeichert'); if (page === 'box') draw(); }));
   const change = (id, f) => put(l => l.map(x => x.id === id ? { ...x, ...f(x) } : x)).then(() => draw());
-  const btn = it => h('button', { onclick: () => add(it) }, 'In Ablage');
+  const btn = it => h('button', { onclick: () => add(it) }, 'In NFC-Datenbank');
 
   function write(it) { if (!it.nd) return toNfc(it.x); recs = list(it).map(rc); done = null; armed = false; needFmt = false; mayFormat = false; nerr = ''; nmode = 'write'; go('nfc'); }
-  /* Aus der geöffneten Ablage heraus bearbeitet: zurück an dieselbe Stelle */
+  /* Aus der geöffneten Datenbank heraus bearbeitet: zurück an dieselbe Stelle */
   function editing(text) {
     const it = page === 'box' && items && items.find(x => x.id === cur); if (!it) return null;
     return t => change(it.id, x => { if (!x.nd) return { x: t, t: Date.now() }; const l = list(x), i = l.findIndex(r => isVc(r) && Core.decodeText(r.payload) === text); if (i < 0) return {}; l[i] = mkRec('vcf', { bytes: U(t) }).rec; return { nd: Core.b64enc(Core.buildNdef(l)), t: Date.now() }; });
@@ -56,11 +56,11 @@ const Box = (() => {
     const ok = h('button', { class: 'pri', onclick: async () => { if (a.value.length < 8) { er.textContent = 'Bitte mindestens 8 Zeichen.'; return; } if (a.value !== b.value) { er.textContent = 'Die beiden Eingaben sind verschieden.'; return; } ok.disabled = true; er.textContent = ''; try { await todo(a.value); } catch (e) { toast('Das hat nicht geklappt'); } closeDlg(); } }, label);
     ask(h('h2', {}, title), h('p', {}, text), h('label', { class: 'f' }, 'Kennwort', a), h('label', { class: 'f' }, 'Noch einmal', b), er, h('div', { class: 'row' }, h('button', { onclick: () => { closeDlg(); if (no) no(); } }, 'Abbrechen'), ok));
   }
-  const protect = () => newPw('Ablage mit Kennwort schützen', 'Ohne dieses Kennwort kommt niemand mehr an die Ablage, auch du nicht. Es wird nirgends gemerkt.', 'Schützen', async p => { const r = await put(l => l, p); draw(); if (r) toast('Die Ablage ist jetzt mit Kennwort geschützt'); }, draw);
+  const protect = () => newPw('Datenbank mit Kennwort schützen', 'Ohne dieses Kennwort kommt niemand mehr an die Datenbank, auch du nicht. Es wird nirgends gemerkt.', 'Schützen', async p => { const r = await put(l => l, p); draw(); if (r) toast('Die Datenbank ist jetzt mit Kennwort geschützt'); }, draw);
 
   /* Sicherung: alle Einträge in einer Datei, als gewöhnliche OpenPGP-Nachricht mit Kennwort */
-  const backup = () => newPw('Ablage sichern', `${items.length === 1 ? 'Der Eintrag kommt' : `Alle ${items.length} Einträge kommen`} in eine Datei, verschlüsselt mit diesem Kennwort. Ohne das Kennwort ist die Sicherung wertlos, also gut aufheben.`, 'Sichern', async p => {
-    const d = new Date(), z = x => String(x).padStart(2, '0'), s = JSON.stringify({ art: 'NFC QR Barcode Ablage', v: 1, items }); save(`Ablage ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.pgp`, 'application/octet-stream', U(await Pgp.encrypt({ text: s }, p)));
+  const backup = () => newPw('Datenbank sichern', `${items.length === 1 ? 'Der Eintrag kommt' : `Alle ${items.length} Einträge kommen`} in eine Datei, verschlüsselt mit diesem Kennwort. Ohne das Kennwort ist die Sicherung wertlos, also gut aufheben.`, 'Sichern', async p => {
+    const d = new Date(), z = x => String(x).padStart(2, '0'), s = JSON.stringify({ art: 'NFC QR Barcode Datenbank', v: 1, items }); save(`NFC-Datenbank ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.pgp`, 'application/octet-stream', U(await Pgp.encrypt({ text: s }, p)));
   });
   /* Nur annehmen, was wirklich ein Eintrag ist; Kennungen neu vergeben */
   function valid(t) {
@@ -69,39 +69,41 @@ const Box = (() => {
       if (typeof x.x === 'string' && x.x) return { ...r, x: x.x }; if (typeof x.nd !== 'string') return null; try { const l = Core.parseNdef(Core.b64dec(x.nd)); if (!l.length) return null; l.forEach(Core.describe); return { ...r, nd: x.nd }; } catch (e) { return null; } });
   }
   async function restore() {
-    const f = await pickFile('*/*'); if (!f) return; const t = f.bytes.length < 8e6 ? Core.decodeText(f.bytes) : ''; if (!Pgp.is(t)) return ask(h('h2', {}, 'Keine Sicherung'), h('p', {}, 'Diese Datei ist keine Sicherung der Ablage.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: closeDlg }, 'Schließen')));
+    const f = await pickFile('*/*'); if (!f) return; const t = f.bytes.length < 8e6 ? Core.decodeText(f.bytes) : ''; if (!Pgp.is(t)) return ask(h('h2', {}, 'Keine Sicherung'), h('p', {}, 'Diese Datei ist keine Sicherung der Datenbank.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: closeDlg }, 'Schließen')));
     const i = h('input', { type: Mem.show() ? 'text' : 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), er = h('p', { class: 'err', role: 'alert' }), b = h('button', { class: 'pri' }, 'Wiederherstellen');
     b.onclick = async () => {
       if (!i.value) return; b.disabled = true; er.textContent = ''; let d; try { d = await Pgp.decrypt(t, i.value); } catch (e) { er.textContent = 'Das Kennwort stimmt nicht, oder die Datei ist beschädigt.'; b.disabled = false; i.select(); return; }
-      const all = valid(Core.decodeText(d.bytes)); if (!all) { er.textContent = 'Das ist eine verschlüsselte Datei, aber keine Sicherung der Ablage.'; b.disabled = false; return; }
+      const all = valid(Core.decodeText(d.bytes)); if (!all) { er.textContent = 'Das ist eine verschlüsselte Datei, aber keine Sicherung der Datenbank.'; b.disabled = false; return; }
       const good = all.filter(Boolean); let n = 0; const r = await put(l => { const have = new Set(l.map(x => JSON.stringify([x.n, x.x, x.nd]))), add = good.filter(x => { const k = JSON.stringify([x.n, x.x, x.nd]); return !have.has(k) && have.add(k); }); n = add.length; return [...l, ...add].sort((a, b) => b.t - a.t); });
       closeDlg(); draw(); if (r) toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} wiederhergestellt` + (good.length > n ? `, ${good.length - n} schon vorhanden` : '') + (all.length > good.length ? `, ${all.length - good.length} unlesbar` : ''));
     };
-    i.onkeydown = e => { if (e.key === 'Enter') b.click(); }; open(() => ask(h('h2', {}, 'Ablage wiederherstellen'), h('p', {}, 'Die Einträge kommen zu den vorhandenen dazu, nichts wird überschrieben.'), h('label', { class: 'f' }, 'Kennwort der Sicherung', i), er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), b)));
+    i.onkeydown = e => { if (e.key === 'Enter') b.click(); }; open(() => ask(h('h2', {}, 'Datenbank wiederherstellen'), h('p', {}, 'Die Einträge kommen zu den vorhandenen dazu, nichts wird überschrieben.'), h('label', { class: 'f' }, 'Kennwort der Sicherung', i), er, h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), b)));
   }
-  /* Dateiname beim Speichern: aus der Ablage heraus der Name des Eintrags */
+  /* Dateiname beim Speichern: aus der Datenbank heraus der Name des Eintrags */
   const fname = () => { const it = page === 'box' && items && items.find(x => x.id === cur); return it && it.n.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^[. ]+|[. ]+$/g, '') || 'Inhalt'; };
-  const wipe = () => ask(h('h2', {}, 'Ganze Ablage löschen?'), h('p', {}, 'Alle Einträge sind danach weg. Das lässt sich nicht rückgängig machen.'), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); if (store('')) { items = null; pw = ''; cur = null; } else toast('Löschen hat nicht geklappt'); draw(); } }, 'Alles löschen')));
+  const wipe = () => ask(h('h2', {}, 'Ganze Datenbank löschen?'), h('p', {}, 'Alle Einträge sind danach weg. Das lässt sich nicht rückgängig machen.'), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); if (store('')) { items = null; pw = ''; cur = null; } else toast('Löschen hat nicht geklappt'); draw(); } }, 'Alles löschen')));
 
   function draw() {
-    const B = $('#p-box'), s = state(), k = [h('h1', {}, 'Ablage')], it = s === 'offen' && items.find(x => x.id === cur);
-    if (s === 'defekt') k.push(h('p', { class: 'err' }, 'Die Ablage lässt sich auf diesem Handy nicht öffnen. Hilft auch ein Neustart nicht, bleibt nur, sie zu löschen.'), h('div', { class: 'row' }, h('button', { onclick: wipe }, 'Ablage löschen')));
-    else if (s === 'zu') k.push(h('p', {}, 'Die Ablage ist mit einem Kennwort geschützt.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => open(draw) }, 'Öffnen')), h('p', { class: 'hint' }, 'Kennwort vergessen? Dann lässt sie sich nur noch löschen.'), h('div', { class: 'row' }, h('button', { onclick: wipe }, 'Ablage löschen')));
+    const B = $('#p-box'), s = state(), k = [h('h1', {}, 'NFC-Datenbank')], it = s === 'offen' && items.find(x => x.id === cur);
+    if (!it) k.push(h('div', { class: 'row' }, h('button', { onclick: () => Box.back() }, 'Zurück zu „Schreiben“')));
+    if (s === 'defekt') k.push(h('p', { class: 'err' }, 'Die Datenbank lässt sich auf diesem Handy nicht öffnen. Hilft auch ein Neustart nicht, bleibt nur, sie zu löschen.'), h('div', { class: 'row' }, h('button', { onclick: wipe }, 'Datenbank löschen')));
+    else if (s === 'zu') k.push(h('p', {}, 'Die Datenbank ist mit einem Kennwort geschützt.'), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => open(draw) }, 'Öffnen')), h('p', { class: 'hint' }, 'Kennwort vergessen? Dann lässt sie sich nur noch löschen.'), h('div', { class: 'row' }, h('button', { onclick: wipe }, 'Datenbank löschen')));
     else if (it) {
       k.push(h('div', { class: 'row' }, h('button', { onclick: () => { cur = null; draw(); } }, 'Zurück zur Liste')), h('h2', {}, it.n), h('p', { class: 'meta' }, `${kindOf(it)}, ${kb(bytes(it))}, ${day(it.t)}`),
         h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => write(it) }, 'Auf Chip schreiben'), h('button', { onclick: () => name('Umbenennen', it.n, n => change(it.id, () => ({ n }))) }, 'Umbenennen'), h('button', { onclick: () => ask(h('h2', {}, 'Eintrag löschen?'), h('p', {}, it.n), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, 'Abbrechen'), h('button', { class: 'pri', onclick: () => { closeDlg(); put(l => l.filter(x => x.id !== it.id)).then(r => { if (r) cur = null; draw(); }); } }, 'Löschen'))) }, 'Löschen')));
       if (it.nd) k.push(...recCards(list(it))); else { const c = Core.classify(it.x), b = U(it.x); k.push(h('article', { class: 'res' }, h('h2', {}, c.label), c.kind === 'pgp' ? pgpView(it.x) : [contentView(it.x, b, c, true), actions(it.x, b, c, true)])); }
     } else {
-      cur = null; if (!items.length) k.push(h('p', {}, 'Noch leer. Nach dem Lesen eines Chips oder Codes auf „In Ablage“ tippen. Von hier lässt sich der Inhalt jederzeit auf neue Chips schreiben.'));
+      cur = null; if (!items.length) k.push(h('p', {}, 'Noch leer. Nach dem Lesen eines Chips oder Codes auf „In NFC-Datenbank“ tippen. Von hier lässt sich der Inhalt jederzeit auf neue Chips schreiben.'));
       for (const x of items) k.push(h('div', { class: 'item' }, h('div', {}, x.n, h('small', {}, `${kindOf(x)}, ${kb(bytes(x))}, ${day(x.t)}`)), h('button', { 'aria-label': x.n + ' öffnen', onclick: () => { cur = x.id; draw(); $('main').scrollTop = 0; } }, 'Öffnen')));
       const c = h('input', { type: 'checkbox' }); c.checked = !!pw; c.onchange = () => { if (c.checked) return protect(); put(l => l, '').then(r => { if (r) toast('Der Kennwortschutz ist aus'); draw(); }); };
-      k.push(h('div', { class: 'exp' }, h('label', { class: 'ck' }, c, h('span', {}, 'Mit Kennwort schützen', h('small', {}, pw ? 'Schließt sich beim Beenden der App und wenn sie über eine Minute im Hintergrund ist.' : 'Fragt beim Öffnen der Ablage nach einem eigenen Kennwort.')))));
-      k.push(h('div', { class: 'row' }, items.length > 0 && h('button', { onclick: backup }, 'Ablage sichern'), h('button', { onclick: restore }, 'Wiederherstellen')));
+      k.push(h('div', { class: 'exp' }, h('label', { class: 'ck' }, c, h('span', {}, 'Mit Kennwort schützen', h('small', {}, pw ? 'Schließt sich beim Beenden der App und wenn sie über eine Minute im Hintergrund ist.' : 'Fragt beim Öffnen der Datenbank nach einem eigenen Kennwort.')))));
+      k.push(h('div', { class: 'row' }, items.length > 0 && h('button', { onclick: backup }, 'Datenbank sichern'), h('button', { onclick: restore }, 'Wiederherstellen')));
       if (pw || items.length) k.push(h('div', { class: 'row' }, pw && h('button', { onclick: shut }, 'Jetzt abschließen'), items.length && h('button', { onclick: wipe }, 'Alles löschen')));
-      k.push(h('p', { class: 'hint' }, 'Die Ablage liegt nur auf diesem Handy und ist immer verschlüsselt. Beim Deinstallieren der App ist sie weg. „Ablage sichern“ legt vorher alles in eine Datei, auch für ein neues Handy.'));
+      k.push(h('p', { class: 'hint' }, 'Die Datenbank liegt nur auf diesem Handy und ist immer verschlüsselt. Beim Deinstallieren der App ist sie weg. „Datenbank sichern“ legt vorher alles in eine Datei, auch für ein neues Handy.'));
     }
     B.replaceChildren(...k.filter(Boolean));
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (away && Date.now() - away > 60000) shut(); });
-  return { btn, draw, editing, fname, back: () => { if (page !== 'box' || !cur) return false; cur = null; draw(); return true; }, enter: () => { cur = null; draw(); } };
+  const entry = () => h('button', { class: 'dbb', onclick: () => go('box') }, h('strong', {}, 'NFC-Datenbank'), h('small', {}, 'Gespeicherten Datensatz auf Tag schreiben'));
+  return { btn, entry, draw, editing, fname, back: () => { if (page !== 'box') return false; if (cur) { cur = null; draw(); } else { nmode = 'write'; go('nfc'); } return true; }, enter: () => { cur = null; draw(); } };
 })();

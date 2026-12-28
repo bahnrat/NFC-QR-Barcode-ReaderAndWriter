@@ -55,4 +55,4 @@ td{white-space:pre-line}
 @media(min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .ck.sub{margin-left:32px}.ck.sub[hidden]{display:none}
 
-.tiles .wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px;min-height:76px}.tiles .wide svg{margin:0;padding:0;flex:none}.tiles .wide small{display:block}
+.dbb{display:block;width:100%;text-align:left;padding:12px 14px;margin:4px 0 16px}.dbb small{display:block;color:var(--mut);font-weight:400;font-size:13.5px;line-height:1.35}

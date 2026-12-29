@@ -464,6 +464,8 @@ $('#mkact').onclick = async e => {
   if (x === 'nfc') return toNfc(pgc.out);
   const px = +ov('px'), fit = r => Math.max(1, Math.min(Math.round(px / 2), Math.floor(8000 / Math.max(r.w, r.h)))); // Zint liefert 2 Pixel je Modul
   try {
+    if (x === 'print') { // Rechteckige Module gehen in einfacher Auflösung, Klartext, Punkte und Sechsecke brauchen mehr
+      const s = { scale: cur.qr ? 1 : 5 }, rs = Array.isArray(jobs) ? jobs.map(j => Core.encode(Object.assign({}, j, s))) : Core.splitQR(Object.assign({}, jobs.mb, s), jobs.b, jobs.e, jobs.n); return Druck.open(rs, tx('Code ') + cur.n.replace(/[^\w-]+/g, ' ').trim(), (Array.isArray(jobs) ? jobs[0] : jobs.mb).bg); }
     if (x === 'png') save(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'share') share(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
     if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { let p = 0; const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); save(nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data); }
@@ -617,7 +619,7 @@ window.onIncoming = () => {
 };
 
 /* ================= Info ================= */
-const VERSION = '2.0.1';
+const VERSION = '2.1';
 /* Impressum und Datenschutzerklärung liegen als eigene Dateien bei: impressum.html, datenschutz.html, dazu je Sprache impressum.en.html … */
 async function legal(name, title) {
   const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(); return r.text(); }; let s; try { s = await get(Lang.cur === 'de' ? name + '.html' : `${name}.${Lang.cur}.html`); } catch (e) { s = await get(name + '.html'); }

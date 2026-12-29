@@ -207,6 +207,17 @@ public class MainActivity extends Activity {
                 return go(view ? i : Intent.createChooser(i, null));
             } catch (IOException e) { return false; }
         }
+        /** Übergibt ein fertiges PDF an den Druckdialog von Android. Der braucht keine Berechtigung der App. */
+        @JavascriptInterface public boolean print(final String name, String b64, final int pages) {
+            final android.print.PrintManager m = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE); if (m == null) return false;
+            final byte[] d = Base64.decode(b64, Base64.DEFAULT);
+            runOnUiThread(new Runnable() { public void run() {
+                try { m.print(name, new Blatt(name + ".pdf", d, pages), new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build()); }
+                catch (RuntimeException e) { js("onToast", toast("Drucken ist auf diesem Gerät nicht möglich")); }
+            } });
+            return true;
+        }
+        private JSONObject toast(String s) { JSONObject o = new JSONObject(); try { o.put("text", s); } catch (JSONException e) { /* nie */ } return o; }
         /* Öffnet das Kontaktformular mit fertigen Datenzeilen. Gespeichert wird erst dort, deshalb ohne Kontakte-Berechtigung. */
         @JavascriptInterface public boolean addContact(String name, String json) {
             try {

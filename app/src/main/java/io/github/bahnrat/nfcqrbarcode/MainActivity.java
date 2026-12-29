@@ -37,7 +37,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String HOST = "nfcqrbarcode.local", BASE = "https://" + HOST + "/";
     private static final int CAM = 1, PICK = 2, SAVE = 3;
-    private WebView web; private Nfc nfc; private PermissionRequest camReq; private ValueCallback<Uri[]> picker;
+    private WebView web; private View frame; private Nfc nfc; private PermissionRequest camReq; private ValueCallback<Uri[]> picker;
     private byte[] saveData; private String incoming; private boolean ready = false;
 
     @Override protected void onCreate(Bundle b) {
@@ -46,8 +46,8 @@ public class MainActivity extends Activity {
         web = new WebView(this) {
             /** Die Tastatur soll sich Eingaben nicht merken, auch nicht bei sichtbaren Kennwörtern (IME_FLAG_NO_PERSONALIZED_LEARNING). */
             @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo i) { android.view.inputmethod.InputConnection c = super.onCreateInputConnection(i); i.imeOptions |= 0x1000000; return c; }
-        }; setContentView(web);
-        bars();
+        }; frame = Rand.frame(this, web); setContentView(frame);
+        bars(); Rand.back(this, android.os.Build.VERSION.SDK_INT, new Runnable() { public void run() { goBack(); } });
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(true); /* für die Dateiauswahl */
         s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(false); s.setDomStorageEnabled(false);
         if (b == null) ShareProvider.clear(this); web.setWebViewClient(new Assets()); web.setWebChromeClient(new Chrome()); web.addJavascriptInterface(new Bridge(), "Native");
@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
     }
     private void bars() {
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int bg = Color.parseColor(dark ? "#12171C" : "#F3F5F6"); web.setBackgroundColor(bg);
+        int bg = Color.parseColor(dark ? "#12171C" : "#F3F5F6"); web.setBackgroundColor(bg); frame.setBackgroundColor(bg);
         getWindow().setStatusBarColor(bg); getWindow().setNavigationBarColor(bg);
         web.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* helle Navigationsleiste */);
     }
@@ -68,7 +68,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); web.onResume(); nfc.resume(true); guard(true); for (int ms : new int[]{400, 1500}) web.postDelayed(again, ms); if (ready) web.evaluateJavascript("window.onNativeResume&&onNativeResume()", null); }
     @Override protected void onPause() { web.removeCallbacks(again); guard(false); nfc.resume(false); web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
-    @Override public void onBackPressed() {
+    /** Bis Android 15; danach meldet sich das System über Rand.back. */
+    @Override public void onBackPressed() { goBack(); }
+    private void goBack() {
         web.evaluateJavascript("!!(window.onBack&&onBack())", new ValueCallback<String>() { public void onReceiveValue(String v) { if (!"true".equals(v)) finish(); } });
     }
 

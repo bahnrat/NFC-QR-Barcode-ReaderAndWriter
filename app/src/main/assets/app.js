@@ -617,7 +617,7 @@ window.onIncoming = () => {
 };
 
 /* ================= Info ================= */
-const VERSION = '2.0-vorab10';
+const VERSION = '2.0';
 /* Impressum und Datenschutzerklärung liegen als eigene Dateien bei: impressum.html, datenschutz.html, dazu je Sprache impressum.en.html … */
 async function legal(name, title) {
   const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(); return r.text(); }; let s; try { s = await get(Lang.cur === 'de' ? name + '.html' : `${name}.${Lang.cur}.html`); } catch (e) { s = await get(name + '.html'); }

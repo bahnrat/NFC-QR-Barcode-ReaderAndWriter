@@ -458,20 +458,28 @@ function stopPlay() { clearInterval(playT); playT = null; $('#pg-play').textCont
 $('#pg-play').onclick = () => { if (playT) return stopPlay(); playT = setInterval(() => step(1), (+ov('tempo') || 110) * 10); $('#pg-play').textContent = tx('Anhalten'); };
 const png = c => new Promise(r => c.toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), 'image/png'));
 $('#pg-pw').oninput = later;
+const symName = () => tx('Code ') + cur.n.replace(/[^\w-]+/g, ' ').trim();
+/* Der fertige Code als Datei: [Name, Typ, Inhalt] */
+async function codeFile(x) {
+  const nm = symName() + (parts.length > 1 && x !== 'sheet' && x !== 'gif' ? tx` Teil ${pi + 1}` : ''), px = +ov('px'), fit = r => Math.max(1, Math.min(Math.round(px / 2), Math.floor(8000 / Math.max(r.w, r.h)))); // Zint liefert 2 Pixel je Modul
+  if (x === 'png') return [nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi])))];
+  if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); return [nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data]; }
+  if (x === 'gif') { const big = Math.max(...parts.map(p => Math.max(p.w, p.h))); return [nm + tx(' Animation.gif'), 'image/gif', Core.gif(parts, Math.max(1, Math.min(Math.round(px / 2), Math.floor(1600 / big))), +ov('tempo') || 110, jobs.mb.fg, jobs.mb.bg)]; }
+  /* sheet */ const k = 3, w = Math.max(...parts.map(p => p.w)) * k, cols = Math.min(4, Math.ceil(Math.sqrt(parts.length))), rows = Math.ceil(parts.length / cols), g = 60, c = h('canvas'); c.width = cols * (w + g) + g; c.height = rows * (w + g + 40) + g; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = '#000'; q.font = '32px sans-serif'; q.textAlign = 'center'; parts.forEach((p, i) => { const X = g + (i % cols) * (w + g), Y = g + Math.floor(i / cols) * (w + g + 40); q.drawImage(raster(p, k), X, Y); q.fillText(`${i + 1} / ${parts.length}`, X + w / 2, Y + w + 36); }); return [nm + tx(' Blatt.png'), 'image/png', await png(c)];
+}
+function printCode(sharing) { // Rechteckige Module gehen in einfacher Auflösung, Klartext, Punkte und Sechsecke brauchen mehr
+  const s = { scale: cur.qr ? 1 : 5 }, rs = Array.isArray(jobs) ? jobs.map(j => Core.encode(Object.assign({}, j, s))) : Core.splitQR(Object.assign({}, jobs.mb, s), jobs.b, jobs.e, jobs.n); Druck.open(rs, symName(), (Array.isArray(jobs) ? jobs[0] : jobs.mb).bg, sharing);
+}
+/* Expertenmodus: Format vor dem Teilen wählen */
+function askShare() {
+  const m = parts.length > 1, L = [['png', 'PNG', tx('Bild, geht in jeder App')], ['svg', 'SVG', tx('Beliebig vergrößerbar, für Zeichenprogramme')], ['eps', 'EPS', tx('Für Druckereien und Satzprogramme')], ['pdf', 'PDF', tx('Blatt A4 mit fester Größe in Millimetern')], ...(m ? [['sheet', tx('Alle auf ein Blatt'), tx('Alle Teile in einem PNG')], ['gif', tx('Animation (GIF)'), tx('Alle Teile nacheinander')]] : [])];
+  ask(h('h2', {}, tx('Teilen als')), m ? h('p', { class: 'hint' }, tx`PNG, SVG und EPS enthalten nur den angezeigten Teil ${pi + 1}.`) : null, h('div', { class: 'fmt' }, L.map(([x, a, b]) => h('button', { 'data-f': x, onclick: async () => { closeDlg(); try { if (x === 'pdf') printCode(true); else share(...await codeFile(x)); } catch (e) { toast(e.message); } } }, h('strong', {}, a), h('small', {}, b)))), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, tx('Abbrechen'))));
+}
 $('#mkact').onclick = async e => {
   pgSave();
-  const x = e.target.dataset.x; if (!x || !parts.length) return; const nm = tx('Code ') + cur.n.replace(/[^\w-]+/g, ' ').trim() + (parts.length > 1 && x !== 'sheet' && x !== 'gif' ? tx` Teil ${pi + 1}` : '');
+  const x = e.target.dataset.x; if (!x || !parts.length) return;
   if (x === 'nfc') return toNfc(pgc.out);
-  const px = +ov('px'), fit = r => Math.max(1, Math.min(Math.round(px / 2), Math.floor(8000 / Math.max(r.w, r.h)))); // Zint liefert 2 Pixel je Modul
-  try {
-    if (x === 'print') { // Rechteckige Module gehen in einfacher Auflösung, Klartext, Punkte und Sechsecke brauchen mehr
-      const s = { scale: cur.qr ? 1 : 5 }, rs = Array.isArray(jobs) ? jobs.map(j => Core.encode(Object.assign({}, j, s))) : Core.splitQR(Object.assign({}, jobs.mb, s), jobs.b, jobs.e, jobs.n); return Druck.open(rs, tx('Code ') + cur.n.replace(/[^\w-]+/g, ' ').trim(), (Array.isArray(jobs) ? jobs[0] : jobs.mb).bg); }
-    if (x === 'png') save(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
-    if (x === 'share') share(nm + '.png', 'image/png', await png(raster(parts[pi], fit(parts[pi]))));
-    if (x === 'svg' || x === 'eps') { let j; if (Array.isArray(jobs)) j = jobs[0]; else { let p = 0; const cs = Core.cutParts(jobs.b, jobs.n); j = Object.assign({}, jobs.mb, { segs: [{ bytes: cs[pi], eci: jobs.e }], sa: { index: pi + 1, count: jobs.n, id: jobs.id } }); } const r = Core.encode(Object.assign({}, j, { file: x })); save(nm + '.' + x, x === 'svg' ? 'image/svg+xml' : 'application/postscript', r.data); }
-    if (x === 'gif') { const big = Math.max(...parts.map(p => Math.max(p.w, p.h))); save(nm + tx(' Animation.gif'), 'image/gif', Core.gif(parts, Math.max(1, Math.min(Math.round(px / 2), Math.floor(1600 / big))), +ov('tempo') || 110, jobs.mb.fg, jobs.mb.bg)); }
-    if (x === 'sheet') { const k = 3, w = Math.max(...parts.map(p => p.w)) * k, cols = Math.min(4, Math.ceil(Math.sqrt(parts.length))), rows = Math.ceil(parts.length / cols), g = 60, c = h('canvas'); c.width = cols * (w + g) + g; c.height = rows * (w + g + 40) + g; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, c.width, c.height); q.fillStyle = '#000'; q.font = '32px sans-serif'; q.textAlign = 'center'; parts.forEach((p, i) => { const X = g + (i % cols) * (w + g), Y = g + Math.floor(i / cols) * (w + g + 40); q.drawImage(raster(p, k), X, Y); q.fillText(`${i + 1} / ${parts.length}`, X + w / 2, Y + w + 36); }); save(nm + tx(' Blatt.png'), 'image/png', await png(c)); }
-  } catch (er) { toast(er.message); }
+  try { if (x === 'print') printCode(); else if (x === 'share') { if (adv) askShare(); else share(...await codeFile('png')); } else save(...await codeFile(x)); } catch (er) { toast(er.message); }
 };
 function toMake(text) { go('make'); const k = /^BEGIN:VCARD/i.test(text) ? 'vcf' : 'text'; setSym(58, k, k === 'vcf' ? { name: tx('Kontakt.vcf'), bytes: U(text) } : text); }
 

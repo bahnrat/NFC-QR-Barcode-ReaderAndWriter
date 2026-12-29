@@ -62,3 +62,4 @@ td{white-space:pre-line}
 
 .dbb{display:block;width:100%;text-align:left;padding:12px 14px;margin:4px 0 16px}.dbb small{display:block;color:var(--mut);font-weight:400;font-size:13.5px;line-height:1.35}
 .legal h3{margin-top:16px}.legal ul{margin:0 0 10px;padding-left:20px}.legal li{margin-bottom:5px}.legal p,.legal li{overflow-wrap:anywhere}
+.fmt{display:grid;gap:12px;margin:10px 0 16px}.fmt button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px}.fmt small{color:var(--mut);font-size:13.5px}

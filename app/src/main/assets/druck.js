@@ -47,19 +47,19 @@ const Druck = (() => {
     return { bytes: Core.concat(...out), pages: kids.length };
   }
   let lastW = '';
-  /* rs: Ergebnisse von Core.encode, bg: Hintergrundfarbe #RRGGBB */
-  function open(rs, name, bg) {
+  /* rs: Ergebnisse von Core.encode, bg: Hintergrundfarbe #RRGGBB, sharing: PDF teilen statt drucken */
+  function open(rs, name, bg, sharing) {
     const b = pack(bg || '#FFFFFF'), codes = rs.map(r => shapes(r, b)), mod = Math.max(...rs.map(r => r.cols)), flat = codes[0].h < codes[0].w / 2;
     const std = Math.min(180, Math.max(30, Math.ceil(mod * (flat ? .33 : .5)))), num = (v, max) => h('input', { type: 'number', inputmode: 'decimal', min: 1, max, value: v });
-    const w = num(parseFloat(lastW) >= mod * .3 ? lastW : std, 190), n = num(1, 500), t = h('input', { type: 'text', maxlength: 60 }), info = h('p', { class: 'hint' }), er = h('p', { class: 'err' }), ok = h('button', { class: 'pri' }, tx('Drucken'));
+    const w = num(parseFloat(lastW) >= mod * .3 ? lastW : std, 190), n = num(1, 500), t = h('input', { type: 'text', maxlength: 60 }), info = h('p', { class: 'hint' }), er = h('p', { class: 'err' }), ok = h('button', { class: 'pri' }, sharing ? tx('Teilen') : tx('Drucken'));
     const caps = () => rs.map((_, i) => [t.value.trim(), rs.length > 1 ? tx`Teil ${i + 1} von ${rs.length}` : ''].filter(Boolean).join(' · ')), val = () => ({ W: parseFloat(String(w.value).replace(',', '.')), C: Math.floor(+n.value) }), layout = W => plan(codes, W, caps().some(Boolean));
     let full = false; const fill = () => { const g = val().W >= 5 && layout(val().W); if (g && g.per) n.value = Math.max(1, Math.floor(g.per / rs.length)); };
     const upd = () => { if (full) fill(); const { W, C } = val(); er.textContent = info.textContent = ''; ok.disabled = true; if (!(W >= 5)) { er.textContent = tx('Bitte mindestens 5 mm Breite angeben.'); return; } const g = layout(W); if (!g.per) { er.textContent = tx('So breit passt der Code nicht auf das Blatt.'); return; } if (!(C >= 1 && C <= 500)) { er.textContent = tx('Bitte eine Anzahl von 1 bis 500 angeben.'); return; }
       ok.disabled = false; const s = Math.ceil(C * rs.length / g.per); info.textContent = (s === 1 ? tx`Auf ein Blatt A4 passen ${g.per} Codes dieser Größe.` : tx`${g.per} Codes je Blatt, zusammen ${s} Blätter A4.`) + (W / mod < .3 ? ' ' + tx`Sehr fein gedruckt. Ab etwa ${Math.ceil(mod * .4)} mm Breite liest es sich leichter.` : ''); };
     n.addEventListener('input', () => { full = false; }); [w, n, t].forEach(e => e.addEventListener('input', upd)); w.addEventListener('input', () => { lastW = w.value; });
-    ok.onclick = async () => { const { W, C } = val(); ok.disabled = true; try { const d = await pdf(codes, caps(), W, C, b); closeDlg(); if (!N) dl(name + '.pdf', 'application/pdf', d.bytes); else if (!N.print(name, Core.b64enc(d.bytes), d.pages)) toast(tx('Drucken ist auf diesem Gerät nicht möglich')); } catch (e) { er.textContent = e.message; ok.disabled = false; } };
-    ask(h('h2', {}, tx('Drucken')), h('div', { class: 'two' }, h('label', { class: 'f' }, tx('Breite in mm'), w), h('label', { class: 'f' }, rs.length > 1 ? tx('Anzahl je Teil') : tx('Anzahl'), n)), h('label', { class: 'f' }, tx('Beschriftung (freiwillig)'), t), info, er,
-      h('p', { class: 'hint' }, tx('Die Breite gilt für den Code ohne hellen Rand. Damit sie stimmt, im Druckfenster A4 wählen und nichts anpassen oder skalieren.')),
+    ok.onclick = async () => { const { W, C } = val(); ok.disabled = true; try { const d = await pdf(codes, caps(), W, C, b); closeDlg(); if (sharing || !N) share(name + '.pdf', 'application/pdf', d.bytes); else if (!N.print(name, Core.b64enc(d.bytes), d.pages)) toast(tx('Drucken ist auf diesem Gerät nicht möglich')); } catch (e) { er.textContent = e.message; ok.disabled = false; } };
+    ask(h('h2', {}, sharing ? tx('Als PDF teilen') : tx('Drucken')), h('div', { class: 'two' }, h('label', { class: 'f' }, tx('Breite in mm'), w), h('label', { class: 'f' }, rs.length > 1 ? tx('Anzahl je Teil') : tx('Anzahl'), n)), h('label', { class: 'f' }, tx('Beschriftung (freiwillig)'), t), info, er,
+      h('p', { class: 'hint' }, sharing ? tx('Die Breite gilt für den Code ohne hellen Rand. Beim Drucken nichts anpassen oder skalieren, dann stimmt sie.') : tx('Die Breite gilt für den Code ohne hellen Rand. Damit sie stimmt, im Druckfenster A4 wählen und nichts anpassen oder skalieren.')),
       h('div', { class: 'row' }, h('button', { onclick: closeDlg }, tx('Abbrechen')), h('button', { onclick: () => { full = true; upd(); } }, tx('Blatt füllen')), ok)); upd();
   }
   return { open, pdf, shapes, plan, pack };

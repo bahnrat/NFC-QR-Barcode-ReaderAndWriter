@@ -40,6 +40,7 @@ public class ShareProvider extends ContentProvider {
     @Override public String getType(Uri u) {
         String n = u.getLastPathSegment().toLowerCase();
         if (n.endsWith(".vcf")) return "text/x-vcard"; if (n.endsWith(".png")) return "image/png"; if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".pdf")) return "application/pdf"; if (n.endsWith(".eps")) return "application/postscript"; if (n.endsWith(".gif")) return "image/gif";
         if (n.endsWith(".ics")) return "text/calendar"; if (n.endsWith(".txt")) return "text/plain"; return "application/octet-stream";
     }
     @Override public Uri insert(Uri u, ContentValues v) { return null; }

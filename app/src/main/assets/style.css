@@ -8,15 +8,15 @@ h1{font-size:24px;line-height:1.2;margin:4px 0 16px}h2{font-size:18px;margin:0 0
 nav{display:flex;border-top:1px solid var(--line);background:var(--card)}
 nav button{flex:1;border:0;background:none!important;color:var(--mut);font:inherit;font-size:13px;padding:8px 2px 9px;min-height:58px;border-radius:0}
 nav svg{display:block;width:24px;height:24px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-nav button.on,nav button.on:active:enabled{color:var(--ink);font-weight:600;box-shadow:inset 0 3px var(--sig)}
+nav button.on,nav button.on.down{color:var(--ink);font-weight:600;box-shadow:inset 0 3px var(--sig)}
 button,select,input,textarea{font:inherit;color:inherit}
 button{min-height:46px;padding:8px 16px;border:1px solid var(--line);background:var(--card);border-radius:8px}
 /* Knöpfe mit Körper: heller Rand oben, Kante unten; beim Drücken geben sie nach wie ein Taster */
-button{background:linear-gradient(var(--top),var(--low));border-color:var(--rim);box-shadow:inset 0 1px var(--glow),0 3px 0 var(--edge),0 5px 7px rgba(0,0,0,.13);transition:transform .06s,box-shadow .06s}
+button{background:linear-gradient(var(--top),var(--low));border-color:var(--rim);box-shadow:inset 0 1px var(--glow),0 3px 0 var(--edge),0 5px 7px rgba(0,0,0,.13);transition:transform .12s,box-shadow .12s}
 button.pri{background:linear-gradient(var(--ptop),var(--plow));color:var(--onpri);border-color:var(--pedge);font-weight:600;box-shadow:inset 0 1px var(--pglow),0 3px 0 var(--pedge),0 5px 7px rgba(0,0,0,.2)}
-button:active:enabled{transform:translateY(3px);box-shadow:inset 0 2px 4px rgba(0,0,0,.2),0 0 0 var(--edge)}
+button.down{transform:translateY(3px);box-shadow:inset 0 3px 6px rgba(0,0,0,.35),0 0 0 var(--edge);filter:brightness(.9);transition-duration:.02s}
 button:disabled{opacity:.45;box-shadow:none}
-nav button,nav button:active:enabled,.glass,.glass:active:enabled,.seg button,.seg button:active:enabled,button.lnk:active:enabled,.cols button:active:enabled{box-shadow:none;transform:none}
+nav button,nav button.down,.glass,.glass.down,.seg button,.seg button.down,button.lnk.down,.cols button.down{box-shadow:none;transform:none;filter:none}
 :focus-visible{outline:3px solid var(--sig);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:12px 10px;margin:12px 0 16px}.row button{flex:1 1 auto}
 .f{display:block;margin:0 0 12px;font-size:14px;color:var(--mut)}
@@ -41,7 +41,7 @@ details{border-top:1px solid var(--line);margin-top:14px}summary{padding:13px 0;
 .paper{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0 8px;display:grid;place-items:center;min-height:230px}
 .paper canvas{max-width:100%;max-height:52vh;image-rendering:pixelated}.mkmsg{color:#54666f;margin:0;text-align:center}.mkmsg.bad{color:#a8281c}
 .pager{display:flex;align-items:center;gap:8px;margin:8px 0}.pager span{flex:1;text-align:center;font-variant-numeric:tabular-nums}
-.seg{display:flex;border:1px solid var(--rim);border-radius:8px;overflow:hidden;margin-bottom:19px;box-shadow:0 3px 0 var(--edge),0 5px 7px rgba(0,0,0,.13)}.seg button{flex:1;border:0;border-radius:0}.seg button.on,.seg button.on:active:enabled{background:var(--pri);color:var(--onpri);font-weight:600;box-shadow:inset 0 3px 6px rgba(0,0,0,.45)}
+.seg{display:flex;border:1px solid var(--rim);border-radius:8px;overflow:hidden;margin-bottom:19px;box-shadow:0 3px 0 var(--edge),0 5px 7px rgba(0,0,0,.13)}.seg button{flex:1;border:0;border-radius:0}.seg button.on,.seg button.on.down{background:var(--pri);color:var(--onpri);font-weight:600;box-shadow:inset 0 3px 6px rgba(0,0,0,.45)}
 .tap{text-align:center;padding:30px 20px;border:2px dashed var(--line);border-radius:12px;margin:0 0 14px}.tap.live{border:2px solid var(--sig)}.tap svg{width:64px;height:64px;fill:none;stroke:var(--sig);stroke-width:2;stroke-linecap:round}
 progress{width:100%;height:12px;accent-color:var(--sig)}
 .item{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}.item div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item small{display:block;color:var(--mut)}

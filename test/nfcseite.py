@@ -9,7 +9,7 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',8127),H); threading.Thread(targ
 def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.M=[];window.Native={nfcState:()=>'on',nfc(m){M.push(m)},incoming:()=>'',buzz(){},copy(){},nfcLog:()=>'NFC QR Barcode 1.9.1, Android 16\\n    0.10 s  App vorn\\n    0.42 s  Karte gefunden, Betriebsart read: IsoDep NfcA MifareClassic SAK 28 ATQA 0400'}"); pg.goto('http://127.0.0.1:8127/index.html'); pg.wait_for_selector('body[data-ready]')
     last=lambda: pg.evaluate('M[M.length-1]'); page=lambda: pg.evaluate("document.querySelector('nav .on').dataset.p")
     badge="{mode:'read',uid:'11:22:33:44',techs:'NfcA, MifareClassic',type:'MIFARE Classic',formatted:false,ndef:''}"

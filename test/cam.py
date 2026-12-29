@@ -17,14 +17,14 @@ def film(imgs,out,secs):
         f.save(f'{d}/{n:03d}.png'); n+=1
     subprocess.run(['ffmpeg','-y','-loglevel','error','-framerate',str(1/secs),'-i',d+'/%03d.png','-r','10','-pix_fmt','yuvj420p','-q:v','4',f'/tmp/{out}.mjpeg'],check=True)
 with sync_playwright() as p:
-    X='/usr/bin/google-chrome'; b=p.chromium.launch(executable_path=X); pg=b.new_page(); pg.goto(U); pg.wait_for_selector('body[data-ready]')
+    X='/usr/bin/google-chrome'; b=p.chromium.launch(executable_path=X); pg=b.new_page(locale='de-DE'); pg.goto(U); pg.wait_for_selector('body[data-ready]')
     g=lambda js:pg.evaluate("async(a)=>{"+js+"}",vcf)
     I=lambda s:Image.open(io.BytesIO(base64.b64decode(s)))
     sa=[I(x) for x in g("setSym(58,'vcf',{name:'a',bytes:Core.utf8(a)});const o=[];for(const q of parts)o.push(raster(q,3).toDataURL().split(',')[1]);return o")]
     ean=[I(g("setSym(13);return raster(parts[0],3).toDataURL().split(',')[1]"))]; b.close()
     film(sa,'sa',1.2); film(ean*2,'ean',2)
     for n in ('sa','ean'):
-        b=p.chromium.launch(executable_path=X,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',f'--use-file-for-fake-video-capture=/tmp/{n}.mjpeg']); pg=b.new_page(viewport={'width':384,'height':832}); pg.goto(U)
+        b=p.chromium.launch(executable_path=X,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',f'--use-file-for-fake-video-capture=/tmp/{n}.mjpeg']); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':832}); pg.goto(U)
         pg.wait_for_timeout(4000)
         if n=='sa': print('unterwegs:',pg.inner_text('#parts')); pg.screenshot(path=ROOT+'/build/shots/live.png')
         try: pg.wait_for_selector('.res',timeout=40000); print(n,pg.inner_text('.res')[:90].replace('\n',' | '),'| Teile',len(sa))

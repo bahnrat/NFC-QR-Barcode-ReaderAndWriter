@@ -9,7 +9,7 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',8131),H); threading.Thread(targ
 def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.S=[];window.I='';window.Native={nfcState:()=>'on',nfc(){},incoming(){const x=I;I='';return x},buzz(){},copy(){},save(n,m,b){S.push([n,m,b])},advanced:()=>false,setAdvanced(){}}"); pg.goto('http://127.0.0.1:8131/index.html'); pg.wait_for_selector('body[data-ready]')
     R=pg.locator('#scanres')
     def make(name,text,n,fg='#000000',drop=0,k=2):

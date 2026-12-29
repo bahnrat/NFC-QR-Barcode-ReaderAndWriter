@@ -158,6 +158,9 @@ public class MainActivity extends Activity {
         private final Box box = new Box(MainActivity.this);
         @JavascriptInterface public String boxLoad() { return box.load(); }
         @JavascriptInterface public boolean boxSave(String s) { return box.save(s); }
+        /** Gewählte Sprache, leer = wie das Handy */
+        @JavascriptInterface public String lang() { return getPreferences(MODE_PRIVATE).getString("sprache", ""); }
+        @JavascriptInterface public void setLang(String s) { getPreferences(MODE_PRIVATE).edit().putString("sprache", s == null ? "" : s).apply(); }
         @JavascriptInterface public boolean pwShow() { return getPreferences(MODE_PRIVATE).getBoolean("klartext", false); }
         @JavascriptInterface public void setPwShow(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("klartext", on).apply(); }
         @JavascriptInterface public int pwMode() { return vault.mode(); }

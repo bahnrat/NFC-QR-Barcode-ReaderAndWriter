@@ -1,10 +1,12 @@
+/* Ohne lang.js (Tests in Node) bleibt der deutsche Text stehen */
+if (typeof tx === 'undefined') globalThis.tx = (s, ...v) => typeof s === 'string' ? s : s.reduce((a, x, i) => a + v[i - 1] + x);
 /* Verschlüsseln mit Kennwort nach OpenPGP (OpenPGP.js, LGPL-3.0). Keine eigene Kryptographie, keine Schlüsselpaare.
    Kennwörter werden nirgends gespeichert. */
 (function (root) {
 let lib = null;
 const load = () => lib = lib || new Promise((ok, no) => {
   if (root.openpgp) return ok(root.openpgp);
-  const s = document.createElement('script'); s.src = 'openpgp.js'; s.onload = () => ok(root.openpgp); s.onerror = () => { lib = null; no(new Error('Die Verschlüsselung fehlt.')); }; document.head.append(s);
+  const s = document.createElement('script'); s.src = 'openpgp.js'; s.onload = () => ok(root.openpgp); s.onerror = () => { lib = null; no(new Error(tx('Die Verschlüsselung fehlt.'))); }; document.head.append(s);
 }).then(o => {
   // Einstellungen, die auch GnuPG und die üblichen Apps verstehen; Verdichtung hält die Codes klein
   Object.assign(o.config, { aeadProtect: false, preferredSymmetricAlgorithm: o.enums.symmetric.aes256, preferredCompressionAlgorithm: o.enums.compression.zlib, showVersion: false, showComment: false }); return o;
@@ -26,8 +28,8 @@ function dearmor(t) {
 }
 /** 'kennwort', 'schluessel' (für einen PGP-Schlüssel bestimmt) oder Fehler */
 async function kind(t) {
-  const o = await load(); let m; try { m = await o.readMessage({ armoredMessage: t.match(RE)[0] }); } catch (e) { throw new Error('Die Nachricht ist beschädigt oder unvollständig.'); }
-  return m.packets.filterByTag(o.enums.packet.symEncryptedSessionKey).length ? 'kennwort' : m.packets.filterByTag(o.enums.packet.publicKeyEncryptedSessionKey).length ? 'schluessel' : 'offen';
+  const o = await load(); let m; try { m = await o.readMessage({ armoredMessage: t.match(RE)[0] }); } catch (e) { throw new Error(tx('Die Nachricht ist beschädigt oder unvollständig.')); }
+  return m.packets.filterByTag(o.enums.packet.symEncryptedSessionKey).length ? 'kennwort' : m.packets.filterByTag(o.enums.packet.publicKeyEncryptedSessionKey).length ? 'schluessel' : tx('offen');
 }
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** Sieht die Eingabe wie ein vorgeschlagenes Kennwort aus, das klein oder ohne Bindestriche getippt wurde? Dann die richtige Schreibweise, sonst '' */
@@ -45,7 +47,7 @@ async function open(t, pw) {
     if (l.format !== o.enums.literal.binary) bytes = bytes.filter((x, i) => !(x === 13 && bytes[i + 1] === 10));
     return { bytes, name: l.getFilename() || '' };
   }
-  catch (e) { throw new Error('Das Kennwort stimmt nicht, oder die Nachricht wurde verändert.'); }
+  catch (e) { throw new Error(tx('Das Kennwort stimmt nicht, oder die Nachricht wurde verändert.')); }
 }
 /** 25 Zeichen ohne Verwechslungsgefahr (kein 0/O, 1/I/L), rund 120 Bit */
 function suggest() {
@@ -56,9 +58,9 @@ function suggest() {
 /** Hinweis zu schwachen Kennwörtern, '' wenn gut */
 function weak(pw) {
   const n = [...pw].length, u = new Set(pw).size;
-  if (n < 12) return 'Kurz: Den Code kann jeder abfotografieren und in Ruhe durchprobieren. Besser sind mindestens 12 Zeichen oder vier zufällige Wörter.';
-  if (u < 6 || /^\d+$/.test(pw)) return 'Leicht zu erraten. Besser verschiedene Zeichen oder vier zufällige Wörter nehmen.';
-  if (/^[^\d\s]+[\d\W_]{0,8}$/.test(pw) && !tidy(pw + ' ') && !/^[A-Z2-9]{5}-/.test(pw)) return 'Ein Wort mit Zahl oder Zeichen dahinter wird beim Durchprobieren früh erraten. Besser sind vier zufällige Wörter oder „Vorschlagen“.'; return '';
+  if (n < 12) return tx('Kurz: Den Code kann jeder abfotografieren und in Ruhe durchprobieren. Besser sind mindestens 12 Zeichen oder vier zufällige Wörter.');
+  if (u < 6 || /^\d+$/.test(pw)) return tx('Leicht zu erraten. Besser verschiedene Zeichen oder vier zufällige Wörter nehmen.');
+  if (/^[^\d\s]+[\d\W_]{0,8}$/.test(pw) && !tidy(pw + ' ') && !/^[A-Z2-9]{5}-/.test(pw)) return tx('Ein Wort mit Zahl oder Zeichen dahinter wird beim Durchprobieren früh erraten. Besser sind vier zufällige Wörter oder „Vorschlagen“.'); return '';
 }
 root.Pgp = { MIME, armor, dearmor, is, tidy, encrypt, decrypt, kind, suggest, weak };
 })(window);

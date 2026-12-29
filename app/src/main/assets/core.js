@@ -1,3 +1,5 @@
+/* Ohne lang.js (Tests in Node) bleibt der deutsche Text stehen */
+if (typeof tx === 'undefined') globalThis.tx = (s, ...v) => typeof s === 'string' ? s : s.reduce((a, x, i) => a + v[i - 1] + x);
 /* NFC QR Barcode – Kernfunktionen ohne Oberfläche (läuft auch in Node zum Testen) */
 (function (root) {
 'use strict';
@@ -19,7 +21,7 @@ const DATA = 0, UNI = 1, GS1 = 2, ESC = 8, PAREN = 16, NOCHK = 32, XESC = 0x100;
 function setStr(k, v) { const b = concat(utf8(v), [0]), p = Z._malloc(b.length); Z.HEAPU8.set(b, p); Z._zw_str(k, p); Z._free(p); }
 /* o: {id, segs:[{bytes,eci}], mode, o1,o2,o3, height, hrt, out, quiet, primary, sa:{index,count,id}, aim, scale, dot, fg, bg, border, file, rot} */
 function encode(o) {
-  if (!Z) throw new Error('Zint ist noch nicht geladen');
+  if (!Z) throw new Error(tx('Zint ist noch nicht geladen'));
   Z._zw_new(o.id);
   const I = (k, v) => { if (v !== undefined && v !== null && v !== '') Z._zw_int(k, v | 0); };
   I(1, o.o1); I(2, o.o2); I(3, o.o3); I(4, o.mode || 0); I(5, o.out); I(6, o.hrt === false ? 0 : 1);
@@ -48,12 +50,12 @@ function encode(o) {
 function deutsch(m) {
   const n = (m.match(/(?:Error|Warning) (\d+)/) || [])[1];
   let t = m;
-  if (/too long|exceeds|Too much|too big/i.test(m)) t = 'Zu viel Inhalt für diesen Code oder die gewählte Größe.';
-  else if (/check digit/i.test(m)) t = 'Prüfziffer stimmt nicht.';
-  else if (/\(digits only\)|numbers only|digits? only/i.test(m)) t = 'Hier sind nur Ziffern erlaubt.';
-  else if (/Invalid character/i.test(m)) t = 'Der Inhalt hat ein Zeichen, das dieser Code nicht darstellen kann.';
-  else if (/Converted to .*ECI|ECI \d+ encoding|Encoded with ECI|Encoding.*ECI/i.test(m)) t = 'Zeichensatz-Kennung (ECI) wurde automatisch eingefügt.';
-  else if (/No input data|No data/i.test(m)) t = 'Noch kein Inhalt.';
+  if (/too long|exceeds|Too much|too big/i.test(m)) t = tx('Zu viel Inhalt für diesen Code oder die gewählte Größe.');
+  else if (/check digit/i.test(m)) t = tx('Prüfziffer stimmt nicht.');
+  else if (/\(digits only\)|numbers only|digits? only/i.test(m)) t = tx('Hier sind nur Ziffern erlaubt.');
+  else if (/Invalid character/i.test(m)) t = tx('Der Inhalt hat ein Zeichen, das dieser Code nicht darstellen kann.');
+  else if (/Converted to .*ECI|ECI \d+ encoding|Encoded with ECI|Encoding.*ECI/i.test(m)) t = tx('Zeichensatz-Kennung (ECI) wurde automatisch eingefügt.');
+  else if (/No input data|No data/i.test(m)) t = tx('Noch kein Inhalt.');
   return t === m ? m : t + ' (Zint: ' + m.replace(/^(Error|Warning) \d+: /, '') + ')';
 }
 
@@ -74,13 +76,13 @@ function splitQR(base, bytes, eci, count) {
   if (count) return go(count);
   let err;
   for (let n = Math.min(16, Math.max(2, Math.ceil(bytes.length / 1200))); n <= 16; n++) { try { return go(n); } catch (e) { err = e; if (e.code !== 5) throw e; } }
-  throw err || Object.assign(new Error('Auch 16 QR-Codes reichen für diesen Inhalt nicht.'), { code: 5 });
+  throw err || Object.assign(new Error(tx('Auch 16 QR-Codes reichen für diesen Inhalt nicht.')), { code: 5 });
 }
 /* Farben prüfen: Leser erwarten einen dunklen Code auf hellem Grund. Gibt eine Meldung zurück oder ''. */
 function colorCheck(fg, bg) {
   const L = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].reduce((s, v, i) => { v /= 255; return s + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); }, 0); }, f = L(fg), b = L(bg);
-  if (f >= b) return 'Der Code muss dunkler sein als der Hintergrund, sonst lesen ihn viele Apps nicht.';
-  return (b + .05) / (f + .05) < 4.5 ? 'Diese Farben sind sich zu ähnlich, der Code wäre schlecht lesbar. Bitte dunkler oder den Hintergrund heller wählen.' : '';
+  if (f >= b) return tx('Der Code muss dunkler sein als der Hintergrund, sonst lesen ihn viele Apps nicht.');
+  return (b + .05) / (f + .05) < 4.5 ? tx('Diese Farben sind sich zu ähnlich, der Code wäre schlecht lesbar. Bitte dunkler oder den Hintergrund heller wählen.') : '';
 }
 /* ---------- Animiertes GIF aus zweifarbigen Bildern (Ergebnisse von encode) ----------
    k: Vergrößerung, delay: Hundertstelsekunden je Bild; läuft endlos. Ungleich große Codes werden mittig gesetzt. */
@@ -148,7 +150,7 @@ function vHead(l) {
   }
   const p = l.indexOf(':'); return p < 0 ? null : { seg: l.slice(0, p).split(';'), val: l.slice(p + 1) }; // offenes Anführungszeichen
 }
-const VTYPE = { HOME: 'privat', WORK: 'dienstlich', CELL: 'mobil', MOBILE: 'mobil', FAX: 'Fax', HOMEFAX: 'Fax privat', WORKFAX: 'Fax dienstlich', OTHERFAX: 'Fax', MAIN: 'Zentrale', PAGER: 'Pager', CAR: 'Auto', VIDEO: 'Video', OTHER: 'sonstige', HOMEPAGE: 'Homepage', IPHONE: 'iPhone', TEXTPHONE: 'Schreibtelefon' };
+const VTYPE = { HOME: tx('privat'), WORK: tx('dienstlich'), CELL: tx('mobil'), MOBILE: tx('mobil'), FAX: tx('Fax'), HOMEFAX: tx('Fax privat'), WORKFAX: tx('Fax dienstlich'), OTHERFAX: tx('Fax'), MAIN: tx('Zentrale'), PAGER: tx('Pager'), CAR: tx('Auto'), VIDEO: tx('Video'), OTHER: tx('sonstige'), HOMEPAGE: tx('Homepage'), IPHONE: 'iPhone', TEXTPHONE: tx('Schreibtelefon') };
 const VSKIP = /^(PREF|VOICE|INTERNET|TEXT|MSG|DOM|INTL|POSTAL|PARCEL|X400|BBS|MODEM|ISDN|PCS|QUOTED-PRINTABLE|BASE64|B|8BIT|7BIT|UTF-8|URI)$/i;
 /* Bezeichnung eines Eintrags: eigene Label haben Vorrang vor TYPE */
 function vLabel(x, own) {
@@ -163,7 +165,7 @@ const adrText = p => { const [box, ext, street, city, region, zip, land] = p.map
 function contactRows(cards) {
   if (cards.length !== 1 || cards[0].photo) return null;
   const c = cards[0], rows = [], P = 'vnd.android.cursor.item/', get = n => c.f.find(x => x.name === n), n = get('N'), org = get('ORG'), job = get('TITLE');
-  const type = (r, x, map, none) => { const k = x.label ? map[x.label] : none; if (k == null) { r.data2 = '0'; r.data3 = x.label; } else r.data2 = '' + k; return r; };
+  const type = (r, x, map, none) => { const M = {}; for (const k in map) M[k.split(', ').map(y => tx(y)).join(', ')] = map[k]; const k = x.label ? M[x.label] : none; if (k == null) { r.data2 = '0'; r.data3 = x.label; } else r.data2 = '' + k; return r; };
   if (!c.f.some(x => x.name === 'ADR' && x.value)) return null;
   for (const x of c.f) {
     if (/^(N|FN|ORG|TITLE|REV|PRODID|UID)$/.test(x.name) || !x.value) { if (/^(N|FN|ORG|TITLE)$/.test(x.name) && c.f.filter(y => y.name === x.name).length > 1) return null; continue; }
@@ -209,7 +211,7 @@ function parseVcf(text) {
   }
   for (const k of cards) {
     for (const x of k.f) { x.ownName = x.own || (x.group && k.lab[x.group]) || ''; x.label = vLabel(x.types, x.ownName); x.ty = x.types; delete x.types; delete x.own; }
-    const g = n => (k.f.find(x => x.name === n) || {}).value; k.name = g('FN') || g('N') || g('ORG') || '(ohne Namen)'; delete k.lab;
+    const g = n => (k.f.find(x => x.name === n) || {}).value; k.name = g('FN') || g('N') || g('ORG') || tx('(ohne Namen)'); delete k.lab;
   }
   return cards;
 }
@@ -305,18 +307,18 @@ function makeVcard(o) {
 /* ---------- Inhalte deuten ---------- */
 function classify(t) {
   const s = t.trim(), f = (p, k) => { const m = s.match(new RegExp('(?:^' + p + '|;)' + k + ':((?:\\\\.|[^;\\\\])*)', 'i')); return m ? m[1].replace(/\\(.)/g, '$1') : ''; };
-  if (/^BEGIN:VCARD/i.test(s)) return { kind: 'vcard', label: 'Kontakt (vCard)', cards: parseVcf(s) };
-  if (/^BEGIN:(VCALENDAR|VEVENT)/i.test(s)) return { kind: 'ics', label: 'Kalendertermin' };
-  if (/^WIFI:/i.test(s)) return { kind: 'wifi', label: 'WLAN-Zugang', ssid: f('WIFI:', 'S'), pass: f('WIFI:', 'P'), sec: f('WIFI:', 'T') || 'offen' };
-  if (/^otpauth(-migration)?:/i.test(s)) return { kind: 'otp', label: 'Einmalkennwort (TOTP/HOTP), geheim halten' };
-  if (/^BCD\r?\n00[12]\r?\n/.test(s)) { const l = s.split(/\r?\n/); return { kind: 'giro', label: 'SEPA-Überweisung (GiroCode)', rows: [['Empfänger', l[5]], ['IBAN', l[6]], ['Betrag', l[7]], ['Zweck', l[10] || l[9]]] }; }
-  if (/^-----BEGIN PGP MESSAGE-----/.test(s)) return { kind: 'pgp', label: 'Verschlüsselte Nachricht' };
-  if (/^https?:\/\/\S+$/i.test(s)) return { kind: 'url', label: 'Internetadresse' };
-  if (/^(mailto:|MATMSG:)/i.test(s)) return { kind: 'uri', label: 'E-Mail' };
-  if (/^tel:/i.test(s)) return { kind: 'uri', label: 'Telefonnummer' };
-  if (/^(sms|smsto):/i.test(s)) return { kind: 'uri', label: 'SMS' };
-  if (/^geo:/i.test(s)) return { kind: 'uri', label: 'Standort' };
-  return { kind: 'text', label: 'Text' };
+  if (/^BEGIN:VCARD/i.test(s)) return { kind: 'vcard', label: tx('Kontakt (vCard)'), cards: parseVcf(s) };
+  if (/^BEGIN:(VCALENDAR|VEVENT)/i.test(s)) return { kind: 'ics', label: tx('Kalendertermin') };
+  if (/^WIFI:/i.test(s)) return { kind: 'wifi', label: tx('WLAN-Zugang'), ssid: f('WIFI:', 'S'), pass: f('WIFI:', 'P'), sec: f('WIFI:', 'T') || tx('offen') };
+  if (/^otpauth(-migration)?:/i.test(s)) return { kind: 'otp', label: tx('Einmalkennwort (TOTP/HOTP), geheim halten') };
+  if (/^BCD\r?\n00[12]\r?\n/.test(s)) { const l = s.split(/\r?\n/); return { kind: 'giro', label: tx('SEPA-Überweisung (GiroCode)'), rows: [[tx('Empfänger'), l[5]], ['IBAN', l[6]], [tx('Betrag'), l[7]], [tx('Zweck'), l[10] || l[9]]] }; }
+  if (/^-----BEGIN PGP MESSAGE-----/.test(s)) return { kind: 'pgp', label: tx('Verschlüsselte Nachricht') };
+  if (/^https?:\/\/\S+$/i.test(s)) return { kind: 'url', label: tx('Internetadresse') };
+  if (/^(mailto:|MATMSG:)/i.test(s)) return { kind: 'uri', label: tx('E-Mail') };
+  if (/^tel:/i.test(s)) return { kind: 'uri', label: tx('Telefonnummer') };
+  if (/^(sms|smsto):/i.test(s)) return { kind: 'uri', label: tx('SMS') };
+  if (/^geo:/i.test(s)) return { kind: 'uri', label: tx('Standort') };
+  return { kind: 'text', label: tx('Text') };
 }
 
 /* ---------- NDEF ---------- */
@@ -348,32 +350,32 @@ function parseNdef(b) {
     const h = b[p++], tnf = h & 7, tl = b[p++]; let n;
     if (h & 0x10) n = b[p++]; else { n = ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0; p += 4; }
     const il = h & 8 ? b[p++] : 0;
-    if (!(p + tl + il + n <= b.length)) throw new Error(`NDEF-Datensatz unvollständig (${n} Byte angekündigt, ${Math.max(0, b.length - p - tl - il)} vorhanden)`);
+    if (!(p + tl + il + n <= b.length)) throw new Error(tx`NDEF-Datensatz unvollständig (${n} Byte angekündigt, ${Math.max(0, b.length - p - tl - il)} vorhanden)`);
     const type = b.slice(p, p += tl), id = b.slice(p, p += il), payload = b.slice(p, p += n);
     if (chunk) { chunk.parts.push(payload); if (!(h & 0x20)) { out.push({ tnf: chunk.tnf, type: chunk.type, id: chunk.id, payload: concat(...chunk.parts) }); chunk = null; } }
     else if (h & 0x20) chunk = { tnf, type, id, parts: [payload] };
     else out.push({ tnf, type, id, payload });
     if (h & 0x40 && !chunk) break;
   }
-  if (chunk) throw new Error('NDEF-Datensatz unvollständig (Teilstück fehlt)');
+  if (chunk) throw new Error(tx('NDEF-Datensatz unvollständig (Teilstück fehlt)'));
   return out;
 }
 function describe(r) {
   const t = latin1(r.type), size = r.payload.length;
-  if (r.tnf === 0) return { title: 'Leerer Datensatz', size };
-  if (r.tnf === 1 && t === 'U') return { title: 'Adresse (URI)', text: (PFX[r.payload[0]] || '') + decodeText(r.payload.subarray(1)), size, mime: 'text/plain' };
-  if (r.tnf === 1 && t === 'T') { const s = r.payload[0], l = s & 63, raw = r.payload.subarray(1 + l); let tx; if (s & 128) { const be = !(raw[0] === 0xFF && raw[1] === 0xFE); tx = new TextDecoder(be ? 'utf-16be' : 'utf-16le').decode(raw); } else tx = decodeText(raw); return { title: 'Text (' + latin1(r.payload.subarray(1, 1 + l)) + ')', text: tx, size, mime: 'text/plain' }; }
-  if (r.tnf === 1 && t === 'Sp') { try { const k = parseNdef(r.payload).map(describe); return { title: 'Smart Poster', text: k.filter(x => x.text).map(x => x.text).join('\n'), size, mime: 'text/plain' }; } catch (e) { /* roh zeigen */ } }
+  if (r.tnf === 0) return { title: tx('Leerer Datensatz'), size };
+  if (r.tnf === 1 && t === 'U') return { title: tx('Adresse (URI)'), text: (PFX[r.payload[0]] || '') + decodeText(r.payload.subarray(1)), size, mime: 'text/plain' };
+  if (r.tnf === 1 && t === 'T') { const s = r.payload[0], l = s & 63, raw = r.payload.subarray(1 + l); let txt; if (s & 128) { const be = !(raw[0] === 0xFF && raw[1] === 0xFE); txt = new TextDecoder(be ? 'utf-16be' : 'utf-16le').decode(raw); } else txt = decodeText(raw); return { title: tx('Text (') + latin1(r.payload.subarray(1, 1 + l)) + ')', text: txt, size, mime: 'text/plain' }; }
+  if (r.tnf === 1 && t === 'Sp') { try { const k = parseNdef(r.payload).map(describe); return { title: tx('Smart Poster'), text: k.filter(x => x.text).map(x => x.text).join('\n'), size, mime: 'text/plain' }; } catch (e) { /* roh zeigen */ } }
   if (r.tnf === 2) {
-    if (/vcard/i.test(t)) return { title: 'Kontakt (vCard)', text: decodeText(r.payload), size, mime: 'text/x-vcard', ext: 'vcf' };
-    if (/wfa\.wsc/.test(t)) { const w = wsc(r.payload); return { title: 'WLAN-Zugang', text: `WIFI:S:${w.ssid};T:${w.pass ? 'WPA' : 'nopass'};P:${w.pass};;`, size, mime: 'text/plain' }; }
-    if (t === 'application/pgp-encrypted') return { title: 'Verschlüsselte Nachricht', pgp: true, size, mime: t, ext: 'pgp' };
+    if (/vcard/i.test(t)) return { title: tx('Kontakt (vCard)'), text: decodeText(r.payload), size, mime: 'text/x-vcard', ext: 'vcf' };
+    if (/wfa\.wsc/.test(t)) { const w = wsc(r.payload); return { title: tx('WLAN-Zugang'), text: `WIFI:S:${w.ssid};T:${w.pass ? 'WPA' : 'nopass'};P:${w.pass};;`, size, mime: 'text/plain' }; }
+    if (t === 'application/pgp-encrypted') return { title: tx('Verschlüsselte Nachricht'), pgp: true, size, mime: t, ext: 'pgp' };
     if (/^text\/|json|xml|calendar/i.test(t)) return { title: t, text: decodeText(r.payload), size, mime: t, ext: /calendar/.test(t) ? 'ics' : 'txt' };
     return { title: t, hex: true, size, mime: t, ext: (t.match(/^image\/(\w+)/) || [])[1] || 'bin' };
   }
-  if (r.tnf === 3) return { title: 'Absolute Adresse', text: t, size };
-  if (r.tnf === 4) return t === 'android.com:pkg' ? { title: 'Android-App öffnen', text: latin1(r.payload), size } : { title: 'Eigener Typ ' + t, hex: true, size, mime: 'application/octet-stream', ext: 'bin' };
-  return { title: 'Datensatz Typ ' + (t || r.tnf), hex: true, size, mime: 'application/octet-stream', ext: 'bin' };
+  if (r.tnf === 3) return { title: tx('Absolute Adresse'), text: t, size };
+  if (r.tnf === 4) return t === 'android.com:pkg' ? { title: tx('Android-App öffnen'), text: latin1(r.payload), size } : { title: tx('Eigener Typ ') + t, hex: true, size, mime: 'application/octet-stream', ext: 'bin' };
+  return { title: tx('Datensatz Typ ') + (t || r.tnf), hex: true, size, mime: 'application/octet-stream', ext: 'bin' };
 }
 function wsc(b) { const o = { ssid: '', pass: '' }; (function w(b) { for (let p = 0; p + 4 <= b.length;) { const id = b[p] << 8 | b[p + 1], n = b[p + 2] << 8 | b[p + 3], v = b.subarray(p + 4, p + 4 + n); if (id === 0x100E) w(v); if (id === 0x1045) o.ssid = decodeText(v); if (id === 0x1027) o.pass = decodeText(v); p += 4 + n; } })(b); return o; }
 

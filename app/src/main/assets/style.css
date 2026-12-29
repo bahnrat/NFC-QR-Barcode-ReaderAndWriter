@@ -61,3 +61,4 @@ td{white-space:pre-line}
 .ck.sub{margin-left:32px}.ck.sub[hidden]{display:none}
 
 .dbb{display:block;width:100%;text-align:left;padding:12px 14px;margin:4px 0 16px}.dbb small{display:block;color:var(--mut);font-weight:400;font-size:13.5px;line-height:1.35}
+.legal h3{margin-top:16px}.legal ul{margin:0 0 10px;padding-left:20px}.legal li{margin-bottom:5px}.legal p,.legal li{overflow-wrap:anywhere}

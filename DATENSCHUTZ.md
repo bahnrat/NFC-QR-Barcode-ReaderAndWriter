@@ -13,7 +13,7 @@ Weitere Berechtigungen verlangt die App nicht, auch keinen Zugriff auf Kontakte,
 
 ## Was auf dem Gerät gespeichert wird
 
-- **Einstellungen**, zum Beispiel der Expertenmodus.
+- **Einstellungen**, zum Beispiel Sprache und Expertenmodus.
 - **Ein Kennwort**, aber nur, wenn „Zuletzt eingegebenes Kennwort merken“ eingeschaltet ist. Es wird verschlüsselt abgelegt, den Schlüssel dazu verwaltet der Schlüsselspeicher von Android.
 - **Die NFC-Datenbank**, aber nur, was der Nutzer selbst mit „In NFC-Datenbank“ speichert. Sie ist immer verschlüsselt, den Schlüssel verwaltet der Schlüsselspeicher von Android. Wahlweise kommt ein eigenes Kennwort dazu, das die App nicht speichert. Einträge lassen sich einzeln oder alle zusammen löschen. Eine Sicherung entsteht nur auf Wunsch, als mit Kennwort verschlüsselte Datei an einem Ort, den der Nutzer wählt.
 - **Eine Zwischendatei**, wenn ein Inhalt geteilt oder an Kontakte oder Kalender übergeben wird. Sie liegt im geschützten Bereich der App und wird beim nächsten Teilen oder beim nächsten Start gelöscht.

@@ -9,7 +9,7 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',8130),H); threading.Thread(targ
 def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':760}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':760}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.M=[];window.A=[];window.C=0;navigator.mediaDevices.getUserMedia=()=>{C++;return Promise.reject(new DOMException('x','NotAllowedError'))};window.Native={nfcState:()=>'on',nfc(m){M.push(m)},incoming:()=>'',buzz(){},copy(){},advanced:()=>false,setAdvanced(x){A.push(x)}}"); pg.goto('http://127.0.0.1:8130/index.html'); pg.wait_for_selector('body[data-ready]')
     page=lambda: pg.evaluate("document.querySelector('nav .on').dataset.p"); vis=lambda s: pg.locator(s).is_visible(); back=lambda: pg.evaluate('onBack()'); seg=lambda: pg.inner_text('.seg .on')
     chk('startet auf der Startseite',page()=='home' and vis('#p-home') and pg.locator('.tiles button').count()==4); chk('Kamera bleibt aus',pg.evaluate('C')==0); chk('NFC-Leser an',pg.evaluate('M.at(-1)')=='read'); pg.screenshot(path=O+'start.png')

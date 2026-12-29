@@ -12,7 +12,7 @@ def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 PW='Bahnhof-Übung 42 grün'; READ="async()=>{let l;const c=new Core.Collector();for(const r of parts){const q=(await readImg(new ImageData(r.rgba,r.w,r.h),{}))[0];if(parts.length<2)return q.text;l=c.add(q)}return l.done&&Core.decodeText(l.bytes)}"
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':1300}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':1300}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.M=[];window.S=[];window.Native={nfcState:()=>'on',nfc(m,b){M.push([m,b])},incoming:()=>'',buzz(){},copy(t,s){S.push(['copy',t,s])},save(n,m,b){S.push(['save',n,m,b])},share(){return true},advanced:()=>true,setAdvanced(){}}"); pg.goto('http://127.0.0.1:8129/index.html'); pg.wait_for_selector('body[data-ready]')
     def ready():
         for _ in range(75):

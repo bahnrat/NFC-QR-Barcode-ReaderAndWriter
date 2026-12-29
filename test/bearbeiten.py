@@ -10,7 +10,7 @@ def chk(n,ok,x=''):
     global bad; print('ok    ' if ok else 'FEHLER',n,'' if ok else x); bad+=not ok
 VC='BEGIN:VCARD\r\nVERSION:3.0\r\nN:Muster;Erika;;;\r\nFN:Erika Muster\r\nNICKNAME:Rika\r\nTEL;TYPE=CELL:+49 170 1\r\nADR;TYPE=HOME:;;Seeweg 3;Ulm;;88000;Deutschland\r\nURL:https://a.de\r\nURL:https://b.de\r\nURL:https://c.de\r\nEND:VCARD\r\n'
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':832},device_scale_factor=2); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':832},device_scale_factor=2); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.calls=[];window.Native={nfcState:()=>'on',nfc(m,d){calls.push([m,d])},incoming:()=>'',buzz(){},copy(){},openUri(){return true}}")
     pg.goto('http://127.0.0.1:8141/index.html'); pg.wait_for_selector('body[data-ready]',timeout=20000)
     pg.evaluate("""v=>{recs=[{rec:Core.rec.mime('text/vcard',Core.utf8(v)),title:'Kontakt',sub:''},{rec:Core.rec.text('Zweiter'),title:'Text',sub:'Zweiter'}]; nmode='write'; go('nfc'); drawNfc();}""",VC)

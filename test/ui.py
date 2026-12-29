@@ -11,7 +11,7 @@ MOCK="""window.calls=[];window.Native={advanced:()=>true,nfcState:()=>'on',nfc:(
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'])
     for scheme in ('light','dark'):
-        c=b.new_context(viewport={'width':384,'height':832},device_scale_factor=2,color_scheme=scheme); pg=c.new_page(); errs=[]
+        c=b.new_context(locale='de-DE',viewport={'width':384,'height':832},device_scale_factor=2,color_scheme=scheme); pg=c.new_page(); errs=[]
         pg.on('console',lambda m:errs.append(m.text) if m.type=='error' else None); pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.add_init_script(MOCK); pg.goto('http://127.0.0.1:8123/index.html'); pg.wait_for_selector('body[data-ready]',timeout=20000); pg.wait_for_timeout(800)
         pg.screenshot(path=O+scheme+'-1scan.png')

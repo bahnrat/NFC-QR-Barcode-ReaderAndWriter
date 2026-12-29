@@ -11,7 +11,7 @@ def chk(n,ok,x=''):
 PW='Weiche Nebel Kupfer 7'; G=tempfile.mkdtemp(); os.chmod(G,0o700)
 def gpg(a,i): r=subprocess.run(['gpg','--homedir',G,'--batch','--yes','--pinentry-mode','loopback','--passphrase',PW]+a,input=i,capture_output=True); return r.stdout,r.stderr.decode()
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':1050}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':1050}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.V={m:0,pw:''};window.M=[];window.Native={nfcState:()=>'on',nfc(m,b){M.push([m,b])},incoming:()=>'',buzz(){},copy(){},save(){},share:()=>true,advanced:()=>false,setAdvanced(){},pwMode:()=>V.m,setPwMode(m){V.m=m;if(!m)V.pw=''},pwSave(x){if(!V.m)return false;V.pw=x;return true},pwLoad:()=>V.pw}"); pg.goto('http://127.0.0.1:8133/index.html'); pg.wait_for_selector('body[data-ready]')
     B=pg.locator('#nfcbody'); last=lambda: pg.evaluate('M.at(-1)'); texts=lambda x: pg.evaluate("b=>Core.parseNdef(Core.b64dec(b)).map(r=>{const d=Core.describe(r);return d.pgp?Pgp.armor(r.payload):d.text})",x); K=B.get_by_label('Kennwort',exact=True); C=B.get_by_label('Mit Kennwort verschlüsseln')
     vc='BEGIN:VCARD\r\nVERSION:3.0\r\nN:Müller;Jörg;;;\r\nFN:Jörg Müller\r\nTEL;TYPE=CELL:+491701234567\r\nEND:VCARD\r\n'

@@ -10,7 +10,7 @@ def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 READ="async()=>{const r=parts[0],q=(await readImg(new ImageData(r.rgba,r.w,r.h),{}))[0];return q&&[q.text,Core.hex(q.bytes),!!q.hasECI]}"
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':1000}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':1000}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.A=[];window.Native={nfcState:()=>'on',nfc(){},incoming:()=>'',buzz(){},copy(){},advanced:()=>false,setAdvanced(x){A.push(x)}}"); pg.goto('http://127.0.0.1:8128/index.html'); pg.wait_for_selector('body[data-ready]')
     kinds=lambda: pg.evaluate("[...document.querySelector('#kind').options].map(o=>o.value)"); vis=lambda s: pg.locator(s).is_visible()
     pg.click('nav [data-p=make]'); chk('einfach: keine Codeart',not vis('#sym') and pg.inner_text('#mkh')=='QR-Code erstellen'); k=kinds(); chk('einfach: Inhalte',k[:3]==['text','url','contact'] and 'giro' in k and not {'gs1','file','segs'}&set(k),k)

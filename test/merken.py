@@ -10,7 +10,7 @@ def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 PW='Weiche Nebel Kupfer 7'; PW2='Laterne Dachs Tasse 9'
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':1000}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':1000}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.V={m:0,pw:'',kaputt:false};window.Native={nfcState:()=>'on',nfc(){},incoming:()=>'',buzz(){},copy(){},save(){},share:()=>true,advanced:()=>false,setAdvanced(){},pwMode:()=>V.m,setPwMode(m){V.m=m;if(!m)V.pw=''},pwSave(x){if(!V.m||V.kaputt)return false;V.pw=x;return true},pwLoad:()=>V.pw,pwShow:()=>!!V.klar,setPwShow(x){V.klar=x}}"); pg.goto('http://127.0.0.1:8132/index.html'); pg.wait_for_selector('body[data-ready]')
     enc=lambda t,k: pg.evaluate("([t,k])=>Pgp.encrypt({text:t},k)",[t,k]); V=lambda: pg.evaluate('[V.m,V.pw]'); R=pg.locator('#scanres')
     def show(x): pg.evaluate("t=>{go('scan');stopCam();shown=true;$('#scanres').replaceChildren(resultCard({bytes:Core.utf8(t),text:t,format:'QRCode',symbologyIdentifier:']Q1',ecLevel:'M'}))}",x); pg.wait_for_timeout(1600)

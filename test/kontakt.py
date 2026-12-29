@@ -7,7 +7,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',8132),H); threading.Thread(target=srv.serve_forever,daemon=True).start()
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':832},device_scale_factor=2); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':832},device_scale_factor=2); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.calls=[];window.Native={nfcState:()=>'on',nfc(m,d){calls.push([m,d])},incoming:()=>'',buzz(){},copy(){},save(n,m,d){calls.push(['save',n,d])},openUri(){return true}}"); pg.goto('http://127.0.0.1:8132/index.html'); pg.wait_for_selector('body[data-ready]')
     pg.click('nav [data-p=make]'); pg.select_option('#kind','contact'); f=pg.locator('#form')
     f.get_by_label('Vorname').fill('Jörg'); f.get_by_label('Nachname').fill('Muster'); f.get_by_label('Firma').fill('Musterfirma')

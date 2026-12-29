@@ -10,7 +10,7 @@ def chk(n,ok,x=''):
     global bad; bad+=not ok; print('ok    ' if ok else 'FEHLER',n,'' if ok else x)
 VC='BEGIN:VCARD\nVERSION:4.0\nN:Muster;Erika\nFN:Erika Muster\nADR;TYPE=Büro:;;Weg 1\\n88000 Ort\nURL:https://a.de\nEND:VCARD\n'
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
     pg.add_init_script("window.ok=true;window.Native={nfcState:()=>'on',nfc(){},incoming:()=>'',buzz(){},copy(){},save(...a){window.gesp=a},share:()=>true,advanced:()=>false,setAdvanced(){},pwMode:()=>0,pwShow:()=>false,boxLoad:()=>sessionStorage.box||'',boxSave(s){if(ok)sessionStorage.box=s;return ok}}")
     def start(): pg.goto('http://127.0.0.1:8142/index.html'); pg.wait_for_selector('body[data-ready]',timeout=20000)
     P=pg.locator('#p-box'); D=pg.locator('dialog'); raw=lambda: pg.evaluate("sessionStorage.box||''"); btn=lambda l,n: l.get_by_role('button',name=n,exact=True).click(); w=lambda t=250: pg.wait_for_timeout(t)

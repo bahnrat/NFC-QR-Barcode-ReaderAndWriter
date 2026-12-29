@@ -10,7 +10,7 @@ const save = (n, m, b) => N ? N.save(n, m, Core.b64enc(b)) : dl(n, m, b);
 const share = (n, m, b, view) => { if (!N) return dl(n, m, b); if (!N.share(n, m, Core.b64enc(b), !!view)) toast(tx('Keine passende App gefunden')); };
 const dl = (n, m, b) => h('a', { href: URL.createObjectURL(new Blob([b], { type: m })), download: n }).click();
 const dlg = $('#dlg'); const closeDlg = () => dlg.open && dlg.close();
-const ask = (...k) => { dlg.replaceChildren(...k); dlg.showModal(); };
+const ask = (...k) => { dlg.replaceChildren(...k.filter(x => x != null && x !== false)); dlg.showModal(); };
 const pickFile = acc => new Promise(ok => { const i = h('input', { type: 'file', accept: acc, hidden: true }); i.onchange = async () => { const f = i.files[0]; i.remove(); ok(f ? { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) } : null); }; document.body.append(i); i.click(); });
 
 /* Knopf sinkt sofort beim Berühren ein und bleibt kurz unten, sonst ist ein schneller Tipp nicht zu sehen. Die Funktion wartet darauf nicht. */

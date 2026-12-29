@@ -22,7 +22,7 @@ with sync_playwright() as p:
         return '','',b''
     pg=seite(False); pg.locator('#form textarea').first.fill('Hallo'); pg.wait_for_timeout(600); pg.click('#mkact [data-x=share]'); r=hol(pg); chk('Standard: sofort PNG',r[0].endswith('.png') and r[1]=='image/png' and r[2][:4]==b'\x89PNG' and not pg.evaluate('dlg.open'),r[:2]); pg.close()
     pg=seite(True); pg.locator('#form textarea').first.fill('Hallo'); pg.wait_for_timeout(600); K={'png':(b'\x89PNG','image/png'),'svg':(b'<?xml','image/svg+xml'),'eps':(b'%!PS','application/postscript')}
-    pg.click('#mkact [data-x=share]'); chk('Expertenmodus: vier Formate',pg.locator('.fmt button').count()==4); pg.screenshot(path=O+'teilen.png'); pg.evaluate('closeDlg()')
+    pg.click('#mkact [data-x=share]'); chk('Expertenmodus: vier Formate',pg.locator('.fmt button').count()==4); chk('kein Fremdtext im Fenster',pg.inner_text('dialog').startswith('Teilen als\n') and 'null' not in pg.inner_text('dialog'),pg.inner_text('dialog')); pg.screenshot(path=O+'teilen.png'); pg.evaluate('closeDlg()')
     for f,(m,t) in K.items():
         pg.click('#mkact [data-x=share]'); pg.click(f'.fmt [data-f={f}]'); r=hol(pg); chk('geteilt: '+f,r[0].endswith('.'+f) and r[1]==t and r[2].startswith(m),(r[0],r[1],r[2][:20])); pg.click(f'#mkact [data-x={f}]'); g=hol(pg,'G'); chk('gespeichert: '+f+' wie bisher',g[0]==r[0] and g[2][:200]==r[2][:200],g[:2])
     pg.click('#mkact [data-x=share]'); pg.click('.fmt [data-f=pdf]'); chk('PDF fragt nach der Größe','Als PDF teilen' in pg.inner_text('dialog')); pg.locator('dialog .pri').click(); r=hol(pg); chk('geteilt: pdf',r[0].endswith('.pdf') and r[1]=='application/pdf' and r[2].startswith(b'%PDF'),r[:2])

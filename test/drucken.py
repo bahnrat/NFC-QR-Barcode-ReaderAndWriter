@@ -20,7 +20,7 @@ def render(b,n,dpi=600):
 def box(im): return im.convert('L').point(lambda v:255 if v<200 else 0).getbbox()
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome'); pg=b.new_page(locale='de-DE',viewport={'width':384,'height':900}); er=[]; pg.on('pageerror',lambda e:er.append(str(e)))
-    pg.add_init_script("window.Native={lang:()=>'',nfcState:()=>'on',nfc(){},nfcLog:()=>'',incoming:()=>'',buzz(){},copy(){},save(){},share(){return true},advanced:()=>true,setAdvanced(){},pwMode:()=>0,pwLoad:()=>'',pwShow:()=>false,boxLoad:()=>'',boxSave(){return true},print(...a){window.dr=a;return true}}")
+    pg.add_init_script("window.Native={lang:()=>'',nfcState:()=>'on',nfc(){},nfcLog:()=>'',incoming:()=>'',buzz(){},copy(){},save(){},share(){return true},advanced:()=>true,setAdvanced(){},pwMode:()=>0,pwLoad:()=>'',pwShow:()=>false,boxLoad:()=>'',boxSave(){return true},print(...a){window.dr=a;return true},printCal:()=>window.KAL||'',setPrintCal(v){window.KAL=v}}")
     pg.goto('http://127.0.0.1:8145/index.html'); pg.wait_for_selector('body[data-ready]')
     def read(im,fmt):
         im.save(D+'/r.png'); s=base64.b64encode(open(D+'/r.png','rb').read()).decode()
@@ -47,5 +47,13 @@ with sync_playwright() as p:
     B,n,_,_=mk(58,'Farbe',30,opt="setSym(58);$('#opts').open=true;opt.fg.value='#0B3D91';opt.bg.value='#FFEEAA'"); I,e=render(B,'g',300); cs={c for _,c in I[0].getcolors(1<<24)}; chk('eigene Farben',(11,61,145) in cs and (255,238,170) in cs and read(I[0],['QRCode'])==['Farbe'],len(cs))
     pg.evaluate("go('make');setSym(58)"); pg.locator('#form textarea').first.fill('x'); pg.wait_for_timeout(600); pg.click('#mkact [data-x=print]')
     for w,t in (('500','nicht auf das Blatt'),('2','mindestens 5'),('','mindestens 5')): pg.locator('dialog input').nth(0).fill(w); chk('Eingabe %r abgefangen'%w,t in pg.inner_text('dialog .err') and pg.locator('dialog .pri').is_disabled())
+    pg.evaluate("closeDlg();window.dr=null"); pg.click('#mkact [data-x=print]'); pg.click('.cal summary'); pg.get_by_role('button',name='Prüfblatt drucken').click(); d=warte(pg); I,e=render(base64.b64decode(d[1]),'p'); x=box(I[0]); chk('Prüfblatt: Linie 150 mm',not e and abs(mm(x[2]-x[0])-150)<.1 and pg.evaluate('dlg.open'),round(mm(x[2]-x[0]),2)); I[0].resize((700,990)).save(O+'pruefblatt.png')
+    M=pg.get_by_label('Gemessene Länge in mm'); M.fill('145'); chk('Ausgleich angezeigt','96,7' in pg.inner_text('.cal') and pg.evaluate('KAL')=='145',pg.inner_text('.cal')); pg.screenshot(path=O+'ausgleich.png'); M.fill('90'); chk('Unsinn abgefangen, alter Wert bleibt','zwischen 130 und 165' in pg.inner_text('.cal') and pg.evaluate('KAL')=='145'); M.fill('145'); pg.evaluate('closeDlg()')
+    def papier(im,q): # so verkleinert ein Drucker: ganze Seite gestaucht, mittig
+        t=im.resize((round(im.width*q),round(im.height*q)),Image.LANCZOS); o=Image.new('RGB',im.size,'white'); o.paste(t,((im.width-t.width)//2,(im.height-t.height)//2)); return o
+    for ms in (145,132):
+        pg.evaluate("m=>{window.KAL=String(m)}",ms); B,n,_,inf=mk(58,'Hallo Drucker',30); I,e=render(B,'k%d'%ms); x=box(papier(I[0],ms/150)); chk(f'Drucker mit {ms}/150: auf dem Papier 30 mm',abs(mm(x[2]-x[0])-30)<.15,round(mm(x[2]-x[0]),2))
+        B,n,_,inf=mk(58,'Hallo Drucker',30,'voll','Gleis 3'); I,e=render(B,'v%d'%ms,200); r=read(I[0],['QRCode']); chk('volles Blatt dabei nicht abgeschnitten',n==1 and len(r)==int(inf.split('passen ')[1].split()[0]) and min(box(I[0])[:2])>10 and box(I[0])[3]<I[0].height-10,[len(r),inf])
+    pg.evaluate("KAL='';go('make');setSym(58)"); pg.locator('#form textarea').first.fill('x'); pg.wait_for_timeout(600); pg.click('#mkact [data-x=print]')
     pg.locator('dialog input').nth(0).fill('12.5'); chk('Kommazahl',not pg.locator('dialog .pri').is_disabled()); chk('kein Überlauf',pg.evaluate('document.documentElement.scrollWidth')<=384); chk('keine Skriptfehler',not er,er); b.close()
 print('ALLE OK' if not bad else 'FEHLER %d'%bad); raise SystemExit(bad)

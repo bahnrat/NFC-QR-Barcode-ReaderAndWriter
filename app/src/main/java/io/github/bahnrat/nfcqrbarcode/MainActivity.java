@@ -165,6 +165,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setLang(String s) { getPreferences(MODE_PRIVATE).edit().putString("sprache", s == null ? "" : s).apply(); }
         @JavascriptInterface public boolean pwShow() { return getPreferences(MODE_PRIVATE).getBoolean("klartext", false); }
         @JavascriptInterface public void setPwShow(boolean on) { getPreferences(MODE_PRIVATE).edit().putBoolean("klartext", on).apply(); }
+        /** Auf dem Prüfblatt gemessene Länge in mm, leer = kein Ausgleich */
+        @JavascriptInterface public String printCal() { return getPreferences(MODE_PRIVATE).getString("druckmass", ""); }
+        @JavascriptInterface public void setPrintCal(String s) { getPreferences(MODE_PRIVATE).edit().putString("druckmass", s == null ? "" : s).apply(); }
         @JavascriptInterface public int pwMode() { return vault.mode(); }
         @JavascriptInterface public void setPwMode(int m) { vault.mode(m); }
         @JavascriptInterface public boolean pwSave(String pw) { return vault.save(pw); }

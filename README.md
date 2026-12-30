@@ -15,7 +15,7 @@ Für Android 8 oder neuer, 1,8 MB. [Alle Versionen](https://github.com/bahnrat/N
 ## Was sie kann
 
 - **Scannen:** QR, Micro QR, rMQR, Data Matrix, Aztec, PDF417, MaxiCode und die üblichen Strichcodes, per Kamera oder aus einem Bild. Mehrteilige QR-Codes setzt sie wieder zusammen, auch aus einer animierten GIF-Datei.
-- **Erstellen:** 100 Codearten mit Zint. Bei QR alle Versionen, Fehlerkorrekturstufen und Masken, Kanji, ECI, GS1, FNC1 und Aufteilen auf bis zu 16 Codes. Export als PNG, SVG und EPS, mehrteilige QR-Codes auch als animiertes GIF.
+- **Erstellen:** 100 Codearten mit Zint. Bei QR alle Versionen, Fehlerkorrekturstufen und Masken, Kanji, ECI, GS1, FNC1 und Aufteilen auf bis zu 16 Codes. Export als PNG, SVG, EPS und PDF, mehrteilige QR-Codes auch als animiertes GIF. Drucken auf A4 mit fester Breite in Millimetern.
 - **Kontakte:** Eigene Kontakte direkt in der App anlegen, mit beliebig vielen Nummern, E-Mail-Adressen, Anschriften und Webadressen samt Bezeichnung. Als QR-Code, auf NFC oder als VCF-Datei. Vorhandene VCF-Dateien gehen ebenso, und gelesene Kontakte lassen sich bearbeiten.
 - **Mehrteilige QR-Codes (Structured Append):** Diese App sammelt die Teile nacheinander, auch aus einer Animation. Die App „QRQR“ von arara liest sie ebenfalls, braucht aber alle Teile gleichzeitig im Bild. Dafür gibt es „Alle auf ein Blatt“. Viele andere Apps lesen nur einen der Codes, und melden nicht, dass etwas fehlt.
 - **NFC:** Lesen, Schreiben mit Gegenlesen, Kopieren und Sperren. Große Inhalte wie Kontakte mit Foto liest sie blockweise direkt vom Chip (Typ 2, 4 und 5).

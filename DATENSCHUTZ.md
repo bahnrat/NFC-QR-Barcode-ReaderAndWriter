@@ -22,7 +22,7 @@ Einen Verlauf gibt es nicht. Gelesene Codes, Chips und Fahrkarten werden nicht v
 
 ## Weitergabe
 
-Inhalte verlassen die App nur, wenn der Nutzer das selbst auslöst: durch Speichern, Kopieren, Teilen, Öffnen eines Links, Übernehmen in Kontakte oder Kalender oder Schreiben auf einen Chip. Was danach damit geschieht, bestimmt die jeweils gewählte App.
+Inhalte verlassen die App nur, wenn der Nutzer das selbst auslöst: durch Speichern, Kopieren, Teilen, Drucken, Sichern der Datenbank, Öffnen eines Links, Übernehmen in Kontakte oder Kalender oder Schreiben auf einen Chip. Was danach damit geschieht, bestimmt die jeweils gewählte App, beim Drucken der Druckdienst von Android und der Drucker. Die Zwischenablage liest die App nur, wenn der Nutzer auf „Aus Zwischenablage einfügen“ tippt.
 
 ## Fragen
 

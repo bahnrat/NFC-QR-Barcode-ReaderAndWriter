@@ -109,10 +109,6 @@ Die Python-Dateien in `test/` prüfen die Oberfläche und brauchen Playwright un
 - `native/`: Quellen von Zint und des Ticket-Decoders
 - `lizenzen/`: Hinweise zu den verwendeten Bestandteilen
 
-##Marken
-
-QR-Code ist eine Marke der Denso Wave Incorporated
-
 ## Lizenz
 
 GPL-3.0, siehe [LICENSE](LICENSE). Für die verwendeten Bibliotheken gelten deren eigene Lizenzen, siehe [lizenzen](lizenzen/README.md).

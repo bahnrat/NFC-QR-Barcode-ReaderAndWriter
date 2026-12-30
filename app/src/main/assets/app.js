@@ -6,6 +6,11 @@ const N = window.Native || null, U = Core.utf8, kb = n => n < 1024 ? n + tx(' By
 let tt; const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2400); };
 window.onToast = o => toast(Lang.msg(o.text));
 const copy = (t, secret) => { if (N) N.copy(t, !!secret); else navigator.clipboard && navigator.clipboard.writeText(t); toast(tx('Kopiert')); };
+/* Liest die Zwischenablage nur auf Knopfdruck. Eine Adresse wird ersetzt, Text an der Schreibmarke eingefügt */
+async function paste(i, all) {
+  let t = ''; try { t = N ? N.paste() : await navigator.clipboard.readText(); } catch (e) { /* nicht erlaubt */ } if (all) t = (t || '').trim(); if (!t) return toast(tx('In der Zwischenablage ist kein Text'));
+  if (all) i.value = t; else i.setRangeText(t, i.selectionStart, i.selectionEnd, 'end'); i.dispatchEvent(new Event('input', { bubbles: true }));
+}
 const save = (n, m, b) => N ? N.save(n, m, Core.b64enc(b)) : dl(n, m, b);
 const share = (n, m, b, view) => { if (!N) return dl(n, m, b); if (!N.share(n, m, Core.b64enc(b), !!view)) toast(tx('Keine passende App gefunden')); };
 const dl = (n, m, b) => h('a', { href: URL.createObjectURL(new Blob([b], { type: m })), download: n }).click();
@@ -310,7 +315,7 @@ function buildForm(box, kind, onchange, preset) {
     let i;
     if (Array.isArray(t)) i = sel(t); else if (t === 'area') i = h('textarea', { placeholder: ex }); else i = h('input', { type: typeof t === 'string' ? (t === 'check' ? 'checkbox' : t) : 'text', placeholder: ex, autocomplete: 'off', autocapitalize: t === 'url' || t === 'email' ? 'none' : null });
     v[k] = i; i.addEventListener('input', onchange);
-    if (t === 'check') box.append(h('label', { class: 'ck' }, i, h('span', {}, l))); else { const e = h('label', { class: 'f' }, l, i); if (t === 2) { if (!two) { two = h('div', { class: 'two' }); box.append(two); } two.append(e); if (two.children.length === 2) two = null; } else { two = null; box.append(e); } }
+    if (t === 'check') box.append(h('label', { class: 'ck' }, i, h('span', {}, l))); else { const e = h('label', { class: 'f' }, l, i); if (t === 2) { if (!two) { two = h('div', { class: 'two' }); box.append(two); } two.append(e); if (two.children.length === 2) two = null; } else { two = null; box.append(e); if (t === 'area' || t === 'url') box.append(h('div', { class: 'row paste' }, h('button', { type: 'button', onclick: () => paste(i, t === 'url' || (preset != null && i.value === preset && k === F.f[0][0])) }, tx('Aus Zwischenablage einfügen')))); } }
   }
   if (preset != null) v[F.f[0][0]].value = preset;
   const vals = () => { const o = {}; for (const k in v) o[k] = v[k].type === 'checkbox' ? v[k].checked : v[k].value; return o; };
@@ -470,16 +475,16 @@ async function codeFile(x) {
 function printCode(sharing) { // Rechteckige Module gehen in einfacher Auflösung, Klartext, Punkte und Sechsecke brauchen mehr
   const s = { scale: cur.qr ? 1 : 5 }, rs = Array.isArray(jobs) ? jobs.map(j => Core.encode(Object.assign({}, j, s))) : Core.splitQR(Object.assign({}, jobs.mb, s), jobs.b, jobs.e, jobs.n); Druck.open(rs, symName(), (Array.isArray(jobs) ? jobs[0] : jobs.mb).bg, sharing);
 }
-/* Expertenmodus: Format vor dem Teilen wählen */
+/* Format vor dem Teilen wählen: im Expertenmodus immer, sonst nur bei mehrteiligen Codes, weil ein Teil allein nichts nützt */
 function askShare() {
-  const m = parts.length > 1, L = [['png', 'PNG', tx('Bild, geht in jeder App')], ['svg', 'SVG', tx('Beliebig vergrößerbar, für Zeichenprogramme')], ['eps', 'EPS', tx('Für Druckereien und Satzprogramme')], ['pdf', 'PDF', tx('Blatt A4 mit fester Größe in Millimetern')], ...(m ? [['sheet', tx('Alle auf ein Blatt'), tx('Alle Teile in einem PNG')], ['gif', tx('Animation (GIF)'), tx('Alle Teile nacheinander')]] : [])];
-  ask(h('h2', {}, tx('Teilen als')), m ? h('p', { class: 'hint' }, tx`PNG, SVG und EPS enthalten nur den angezeigten Teil ${pi + 1}.`) : null, h('div', { class: 'fmt' }, L.map(([x, a, b]) => h('button', { 'data-f': x, onclick: async () => { closeDlg(); try { if (x === 'pdf') printCode(true); else share(...await codeFile(x)); } catch (e) { toast(e.message); } } }, h('strong', {}, a), h('small', {}, b)))), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, tx('Abbrechen'))));
+  const m = parts.length > 1, all = [['sheet', tx('Alle auf ein Blatt'), tx('Alle Teile in einem PNG')], ['gif', tx('Animation (GIF)'), tx('Alle Teile nacheinander')]], L = !adv ? [...all, ['png', tx('Nur diesen Teil (PNG)'), tx`Teil ${pi + 1} von ${parts.length}`]] : [['png', 'PNG', tx('Bild, geht in jeder App')], ['svg', 'SVG', tx('Beliebig vergrößerbar, für Zeichenprogramme')], ['eps', 'EPS', tx('Für Druckereien und Satzprogramme')], ['pdf', 'PDF', tx('Blatt A4 mit fester Größe in Millimetern')], ...(m ? all : [])];
+  ask(h('h2', {}, tx('Teilen als')), m && adv ? h('p', { class: 'hint' }, tx`PNG, SVG und EPS enthalten nur den angezeigten Teil ${pi + 1}.`) : null, h('div', { class: 'fmt' }, L.map(([x, a, b]) => h('button', { 'data-f': x, onclick: async () => { closeDlg(); try { if (x === 'pdf') printCode(true); else share(...await codeFile(x)); } catch (e) { toast(e.message); } } }, h('strong', {}, a), h('small', {}, b)))), h('div', { class: 'row' }, h('button', { onclick: closeDlg }, tx('Abbrechen'))));
 }
 $('#mkact').onclick = async e => {
   pgSave();
   const x = e.target.dataset.x; if (!x || !parts.length) return;
   if (x === 'nfc') return toNfc(pgc.out);
-  try { if (x === 'print') printCode(); else if (x === 'share') { if (adv) askShare(); else share(...await codeFile('png')); } else save(...await codeFile(x)); } catch (er) { toast(er.message); }
+  try { if (x === 'print') printCode(); else if (x === 'share') { if (adv || parts.length > 1) askShare(); else share(...await codeFile('png')); } else save(...await codeFile(x)); } catch (er) { toast(er.message); }
 };
 function toMake(text) { go('make'); const k = /^BEGIN:VCARD/i.test(text) ? 'vcf' : 'text'; setSym(58, k, k === 'vcf' ? { name: tx('Kontakt.vcf'), bytes: U(text) } : text); }
 

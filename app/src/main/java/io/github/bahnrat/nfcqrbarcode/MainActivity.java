@@ -186,6 +186,13 @@ public class MainActivity extends Activity {
             ClipData c = ClipData.newPlainText("NFC QR Barcode", t);
             if (secret && android.os.Build.VERSION.SDK_INT >= 24) try { android.os.PersistableBundle x = new android.os.PersistableBundle(); x.putBoolean("android.content.extra.IS_SENSITIVE", true); c.getDescription().getClass().getMethod("setExtras", android.os.PersistableBundle.class).invoke(c.getDescription(), x); } catch (Exception e) { /* ältere Geräte */ }
             ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(c); } }); }
+        /** Text aus der Zwischenablage, nur auf Knopfdruck gelesen; leer, wenn keiner da ist */
+        @JavascriptInterface public String paste() {
+            try {
+                ClipData c = ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+                CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).getText(); return t == null ? "" : t.toString();
+            } catch (RuntimeException e) { return ""; }
+        }
         @JavascriptInterface public boolean openUri(String s) {
             Uri u = Uri.parse(s); String k = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
             if ("smsto".equals(k) || "sms".equals(k) || "mailto".equals(k)) return go(new Intent(Intent.ACTION_SENDTO, u));

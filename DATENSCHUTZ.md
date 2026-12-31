@@ -1,4 +1,5 @@
 # Datenschutzerklärung für „NFC QR Barcode“
+[English version](PRIVACY.md)
 
 ## Verantwortlich und Kontakt
 

@@ -1,5 +1,14 @@
 # Datenschutzerklärung für „NFC QR Barcode“
 
+## Verantwortlich und Kontakt
+
+René Holtz
+E-Mail: rene.holtz@rholtz-office.de
+
+Fragen zum Datenschutz bitte per E-Mail. Fehler und Wünsche gern über die
+[Issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues).
+Sie sind öffentlich, deshalb dort bitte keine persönlichen Daten angeben.
+
 Stand: Version 2.0
 
 **Kurz gesagt:** Die App hat keinen Internetzugriff. Sie sammelt nichts, wertet nichts aus und schickt nichts an den Entwickler oder an andere.

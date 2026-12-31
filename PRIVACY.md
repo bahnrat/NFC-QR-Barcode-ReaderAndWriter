@@ -4,12 +4,11 @@
 
 ## Verantwortlich und Kontakt
 
-René Holtz
-E-Mail: rene.holtz@rholtz-office.de
+## Responsible and contact
 
-Fragen zum Datenschutz bitte per E-Mail. Fehler und Wünsche gern über die
-[Issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues).
-Sie sind öffentlich, deshalb dort bitte keine persönlichen Daten angeben.
+René Holtz
+<br>Email: rene.holtz@rholtz-office.de
+Please send privacy questions by email. Bug reports and suggestions are welcome in the project's [issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues). These are public, so please do not post personal data there.
 
 As of: version 2.1
 
@@ -17,11 +16,7 @@ As of: version 2.1
 
 **In short:** The app has no internet access. It collects nothing, analyses nothing and sends nothing to the developer or anyone else.
 
-## Responsible and contact
 
-René Holtz
-<br>Email: rene.holtz@rholtz-office.de
-Please send privacy questions by email. Bug reports and suggestions are welcome in the project's [issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues). These are public, so please do not post personal data there.
 
 ## Permissions
 

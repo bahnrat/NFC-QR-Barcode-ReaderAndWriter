@@ -2,8 +2,6 @@
 
 [Deutsche Fassung](DATENSCHUTZ.md)
 
-## Verantwortlich und Kontakt
-
 ## Responsible and contact
 
 René Holtz

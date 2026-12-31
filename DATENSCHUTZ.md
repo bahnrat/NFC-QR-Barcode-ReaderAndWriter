@@ -3,7 +3,7 @@
 
 ## Verantwortlich und Kontakt
 
-René Holtz
+René Holtz<br>
 E-Mail: rene.holtz@rholtz-office.de
 
 Fragen zum Datenschutz bitte per E-Mail. Fehler und Wünsche gern über die

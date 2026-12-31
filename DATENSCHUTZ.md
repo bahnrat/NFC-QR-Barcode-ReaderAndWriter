@@ -12,6 +12,8 @@ Sie sind öffentlich, deshalb dort bitte keine persönlichen Daten angeben.
 
 Stand: Version 2.0
 
+> Diese Erklärung gilt nur für die von mir veröffentlichte App. Wer eine eigene oder geänderte Version weitergibt, braucht eine eigene Datenschutzerklärung mit eigenen Kontaktdaten.
+
 **Kurz gesagt:** Die App hat keinen Internetzugriff. Sie sammelt nichts, wertet nichts aus und schickt nichts an den Entwickler oder an andere.
 
 ## Berechtigungen

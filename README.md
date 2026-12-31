@@ -113,4 +113,6 @@ Die Python-Dateien in `test/` prüfen die Oberfläche und brauchen Playwright un
 
 GPL-3.0, siehe [LICENSE](LICENSE). Für die verwendeten Bibliotheken gelten deren eigene Lizenzen, siehe [lizenzen](lizenzen/README.md).
 
+Wer eine eigene Version veröffentlicht, ersetzt bitte Datenschutzerklärung und Impressum durch eigene Angaben: `DATENSCHUTZ.md`, `PRIVACY.md` und die Dateien `datenschutz*.html` und `impressum*.html` in `app/src/main/assets`.
+
 QR Code ist eine eingetragene Marke von DENSO WAVE INCORPORATED. Das Projekt steht in keiner Verbindung zu Denso Wave, zu Verkehrsunternehmen oder zum VDV.

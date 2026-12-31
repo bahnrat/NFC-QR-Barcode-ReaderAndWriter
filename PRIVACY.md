@@ -8,6 +8,7 @@
 
 René Holtz
 <br>Email: rene.holtz@rholtz-office.de
+
 Please send privacy questions by email. Bug reports and suggestions are welcome in the project's [issues](https://github.com/bahnrat/NFC-QR-Barcode-ReaderAndWriter/issues). These are public, so please do not post personal data there.
 
 As of: version 2.1
